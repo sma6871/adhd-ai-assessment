@@ -1,1 +1,15 @@
 .DS_Store
+data/
+.env
+*.log
+node_modules/
+
+# Browser-agent artifacts and captured snapshots
+.playwright-mcp/
+/*.png
+/*.yml
+asrs-welcome
+result.html
+
+# Raw benchmark runs (archived runs live under benchmark/results/<name>/)
+/benchmark/results/run-*/
