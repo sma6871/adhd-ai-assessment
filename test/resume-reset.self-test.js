@@ -38,8 +38,12 @@ function request(port, method, urlPath, body) {
   });
 }
 
-const assessment = require(path.join(ROOT, 'model/assessment'));
 const engine = require(path.join(ROOT, 'model/engine'));
+// NOTE: assessment is required AFTER setupFullExtractor() runs (inside the main
+// IIFE below), so its destructured extractEvidence binding picks up the injected
+// fake — no real LLM calls (see header). Requiring it here would bind the real
+// extractor and burn API quota / wall-clock on every drive loop.
+let assessment;
 
 function setupFullExtractor(config) {
   setFake(async function (args) {
@@ -135,6 +139,7 @@ async function verifyStageReconstruction(lang) {
 
 (async () => {
   setupFullExtractor(FULL_CONFIG);
+  assessment = require(path.join(ROOT, 'model/assessment'));
 
   // =====================================================================
   // PART A — model layer
@@ -169,6 +174,7 @@ async function verifyStageReconstruction(lang) {
   // =====================================================================
   const TEST_PORT = 3111;
   process.env.PORT = String(TEST_PORT);
+  process.env.NODE_ENV = 'test'; // bypass the 30/min rate limiter for pipeline drives
   delete require.cache[require.resolve(path.join(ROOT, 'server'))];
   const server = require(path.join(ROOT, 'server'));
   await new Promise((resolve) => server.listen(TEST_PORT, '127.0.0.1', resolve));
@@ -200,7 +206,7 @@ async function verifyStageReconstruction(lang) {
     const reset = await request(TEST_PORT, 'POST', '/api/session/reset', { id: sessEn.body.id });
     pass('HTTP: /api/session/reset -> reset:true', reset.body.reset === true && reset.body.id === sessEn.body.id, `reset=${reset.body.reset}`);
     const afterReset = await request(TEST_PORT, 'GET', '/api/state/' + sessEn.body.id);
-    pass('HTTP: /api/state after reset -> session not found', afterReset.body.error === 'session not found', `error=${afterReset.body.error}`);
+    pass('HTTP: /api/state after reset -> 404 session not found', afterReset.status === 404 && afterReset.body.error === 'session not found', `status=${afterReset.status} error=${afterReset.body.error}`);
 
     // B5: no lang arg -> defaults to en.
     const sessDef = await request(TEST_PORT, 'POST', '/api/session', {});
@@ -241,6 +247,44 @@ async function verifyStageReconstruction(lang) {
       await new Promise((resolve) => server2.close(() => resolve()));
       assessment.clearSnapshot(sessR.body.id);
     }
+
+    // B8 (C1 regression): Stage 1 screening persists end-to-end:
+    // input -> state -> snapshot -> reload -> report -> export.
+    const sessScr = await request(TEST_PORT, 'POST', '/api/session', { lang: 'en', screening: 'positive' });
+    pass('HTTP: /api/session persists screening=positive', sessScr.status === 200 && !!sessScr.body.id, `status=${sessScr.status}`);
+    const scrId = sessScr.body.id;
+    const stScr = await request(TEST_PORT, 'GET', '/api/state/' + scrId);
+    pass('HTTP: /api/state returns screening=positive', stScr.body.screening === 'positive', `screening=${stScr.body.screening}`);
+    const scrOnDisk = assessment.loadSnapshot(scrId);
+    pass('HTTP: snapshot reload preserves screening=positive', scrOnDisk && scrOnDisk.screening === 'positive', `screening=${scrOnDisk && scrOnDisk.screening}`);
+    // Invalid screening values are ignored (stays null).
+    const sessBad = await request(TEST_PORT, 'POST', '/api/session', { lang: 'en', screening: 'maybe' });
+    const stBad = await request(TEST_PORT, 'GET', '/api/state/' + sessBad.body.id);
+    pass('HTTP: invalid screening value stays null', stBad.body.screening === null, `screening=${stBad.body.screening}`);
+    assessment.clearSnapshot(sessBad.body.id);
+    // Drive the screening session to REPORT, then verify report + exports.
+    let scrDone = false;
+    for (let t = 0; t < 600 && !scrDone; t++) {
+      const r = await request(TEST_PORT, 'POST', '/api/answer/' + scrId, { answer: 'Often, for example when I...' });
+      if (r.body.completed) scrDone = true;
+    }
+    pass('HTTP: screening session drives to REPORT', scrDone);
+    const repScr = await request(TEST_PORT, 'GET', '/api/report/' + scrId);
+    pass('HTTP: /api/report returns tiered report for screening session', !!repScr.body.report && repScr.body.report.tier !== undefined, `tier=${repScr.body.report && repScr.body.report.tier}`);
+    const expScr = await request(TEST_PORT, 'GET', '/api/export/' + scrId);
+    pass('HTTP: /api/export blob preserves screening=positive', expScr.body.session && expScr.body.session.screening === 'positive', `screening=${expScr.body.session && expScr.body.session.screening}`);
+    const humanScr = await new Promise((resolve, reject) => {
+      const opts = { hostname: '127.0.0.1', port: TEST_PORT, method: 'GET', path: '/api/export-human/' + scrId };
+      const rq = http.request(opts, (res) => {
+        let chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve(Buffer.concat(chunks).toString()));
+      });
+      rq.on('error', reject);
+      rq.end();
+    });
+    pass('HTTP: human-readable export shows Screen-positive result', humanScr.includes('Screen-positive'), `hasResult=${humanScr.includes('Screen-positive')}`);
+    assessment.clearSnapshot(scrId);
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
   }

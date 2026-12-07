@@ -89,6 +89,8 @@ const server = http.createServer(async (req, res) => {
     // Language is set ONCE, at creation. createStage2Assessment locks it to en|fa; anything
     // else defaults to 'en'. There is no later path to change it server-side (locked after Stage 1).
     const state = assessment.createStage2Assessment(id, body.lang);
+    // Stage 1 screening result, validated as 'positive' | 'negative' | null (C1).
+    if (body.screening === 'positive' || body.screening === 'negative') state.screening = body.screening;
     sessions.set(id, state);
     const init = assessment.begin(state);   // mutates state.pending (first criterion)
     persist(state);                          // snapshot AFTER begin() so resume sees the in-flight question
