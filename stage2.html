@@ -1073,6 +1073,17 @@ function buildReport(r) {
     h += '<span class="quiet">' + esc(t.noDifferentials) + '</span>';
   }
   h += '</div>';
+  // Clinical notes (contradictions, differentials, overlapping factors) are localized
+  // server-side; render whichever exist so a "Consistent" result still surfaces them.
+  const notes = [R.not_better_explained_note, R.differential_note, R.contradiction_note]
+    .filter(function (n) { return typeof n === 'string' && n.length > 0; });
+  if (notes.length) {
+    h += '<div class="tag-block">';
+    for (let i = 0; i < notes.length; i++) {
+      h += '<div style="font-size:13px;line-height:1.6;color:var(--ff-on-surface-variant);margin:4px 0">' + esc(notes[i]) + '</div>';
+    }
+    h += '</div>';
+  }
 
   const per = R.per_criterion || [];
   const inatt = []; const hyper = [];
