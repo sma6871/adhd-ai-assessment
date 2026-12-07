@@ -155,6 +155,7 @@ function testClearSnapshotContainment() {
 async function testResetEndpointRejectsAll() {
   const TEST_PORT = 3117;
   process.env.PORT = String(TEST_PORT);
+  process.env.NODE_ENV = 'test'; // bypass the 30/min rate limiter
   delete require.cache[require.resolve(path.join(ROOT, 'server'))];
   const server = require(path.join(ROOT, 'server'));
   await new Promise((resolve) => server.listen(TEST_PORT, '127.0.0.1', resolve));

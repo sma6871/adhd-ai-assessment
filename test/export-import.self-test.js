@@ -176,6 +176,7 @@ async function driveToCompletion(port, id) {
   // =====================================================================
   const TEST_PORT = 3113;
   process.env.PORT = String(TEST_PORT);
+  process.env.NODE_ENV = 'test'; // bypass the 30/min rate limiter
   delete require.cache[require.resolve(path.join(ROOT, 'server'))];
   const server = require(path.join(ROOT, 'server'));
   await new Promise((resolve) => server.listen(TEST_PORT, '127.0.0.1', resolve));
@@ -270,7 +271,7 @@ async function driveToCompletion(port, id) {
 
      // B4: 404 on unknown session for all export endpoints.
     const exp404 = await request(TEST_PORT, 'GET', '/api/export/nonexistent');
-    pass('HTTP B4: /api/export on unknown id -> error', exp404.body.error === 'session not found', `error=${exp404.body.error}`);
+    pass('HTTP B4: /api/export on unknown id -> 404', exp404.status === 404 && exp404.body.error === 'session not found', `status=${exp404.status} error=${exp404.body.error}`);
 
     // B5: FA session export/import confirmation-first flow (EN + FA).
     const sessFa = await request(TEST_PORT, 'POST', '/api/session', { lang: 'fa' });

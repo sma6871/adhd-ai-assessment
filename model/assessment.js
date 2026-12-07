@@ -526,6 +526,26 @@ function attachDataQualityNote(state) {
   else delete state.report.data_quality_note;
 }
 
+// Retention (B3): delete session snapshots with mtime older than maxAgeMs
+// (default 30 days). Only touches <valid-id>.json inside STORAGE_DIR.
+const SNAPSHOT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+function pruneOldSnapshots(maxAgeMs) {
+  const maxAge = (typeof maxAgeMs === 'number' && maxAgeMs >= 0) ? maxAgeMs : SNAPSHOT_RETENTION_MS;
+  let removed = 0;
+  try {
+    if (!fs.existsSync(STORAGE_DIR)) return 0;
+    const now = Date.now();
+    for (const f of fs.readdirSync(STORAGE_DIR)) {
+      if (!f.endsWith('.json') || !isValidSessionId(f.slice(0, -5))) continue;
+      const p = path.join(STORAGE_DIR, f);
+      try {
+        if (now - fs.statSync(p).mtimeMs > maxAge) { fs.unlinkSync(p); removed++; }
+      } catch (e) { /* best-effort per file */ }
+    }
+  } catch (e) { /* best-effort */ }
+  return removed;
+}
+
 // --- §5: Stage 3 — Childhood-onset evidence (additive; does not alter Stage 2 flow) ---
 // The engine asks concrete pre-age-12 probes DETERMINISTICALLY. The LLM interviewer only
 // extracts recalled childhood memories into a structured array. The engine then rates onset
@@ -1089,7 +1109,7 @@ function exportHumanReadable(state, report) {
 }
 
 module.exports = {
-  STORAGE_DIR, isValidSessionId,
+  STORAGE_DIR, isValidSessionId, pruneOldSnapshots,
   createStage2Assessment, begin, processTurn, nextOrDone, getReport, getProgress,
   localizeReport,
   beginStage3, processStage3Turn,

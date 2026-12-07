@@ -72,6 +72,7 @@ function request(port, method, urlPath, body) {
 
   const TEST_PORT = 3099;
   process.env.PORT = String(TEST_PORT);
+  process.env.NODE_ENV = 'test'; // bypass the 30/min rate limiter for pipeline drives
   const server = require(path.join(ROOT, 'server'));
 
   await new Promise((resolve) => server.listen(TEST_PORT, '127.0.0.1', resolve));
@@ -155,6 +156,18 @@ function request(port, method, urlPath, body) {
     const sess2 = await request(TEST_PORT, 'POST', '/api/session');
     const earlyReport = await request(TEST_PORT, 'GET', `/api/report/${sess2.body.id}`);
     pass('HTTP: /api/report returns null before all stages complete', earlyReport.body.report === null, `status=${earlyReport.status} report=${earlyReport.body.report}`);
+
+    // A3: unknown session ids return 404 (not 200 with an error body).
+    const st404 = await request(TEST_PORT, 'GET', '/api/state/does-not-exist-000');
+    pass('HTTP: /api/state on unknown id -> 404', st404.status === 404 && st404.body.error === 'session not found', `status=${st404.status} error=${st404.body.error}`);
+    const rep404 = await request(TEST_PORT, 'GET', '/api/report/does-not-exist-000');
+    pass('HTTP: /api/report on unknown id -> 404', rep404.status === 404 && rep404.body.error === 'session not found', `status=${rep404.status} error=${rep404.body.error}`);
+    const exp404 = await request(TEST_PORT, 'GET', '/api/export/does-not-exist-000');
+    pass('HTTP: /api/export on unknown id -> 404', exp404.status === 404 && exp404.body.error === 'session not found', `status=${exp404.status} error=${exp404.body.error}`);
+
+    // A5: oversized request body (>256KB) is rejected with 413.
+    const big = await request(TEST_PORT, 'POST', '/api/session', { lang: 'en', pad: 'x'.repeat(300 * 1024) });
+    pass('HTTP: oversized body -> 413 body too large', big.status === 413 && big.body.error === 'body too large', `status=${big.status} error=${big.body.error}`);
 
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
