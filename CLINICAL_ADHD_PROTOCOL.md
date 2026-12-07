@@ -2,6 +2,8 @@
 
 **Status:** Mandatory gating document for implementation. This protocol must be locked before **M2** (Adult ADHD Symptoms interview) begins. It is ADHD-only and minimal — no other conditions are diagnosed or assessed as primary criteria.
 
+**Version:** 1.1 (2026-12-07) — see [Changelog](#changelog) for the four clinical corrections and the §0/§9a alignment.
+
 **Purpose:** Define, deterministically and independently of the AI's judgment, exactly what evidence is required per criterion, how follow-up questions are bounded, when a criterion is considered complete, and how the final assessment summary is computed. The AI interviewer only *collects* evidence into this structure; it never overrides these rules.
 
 **Clinical references:** ASRS v1.1 (Stage 1 screening), DSM-5/DSM-5-TR ADHD symptom framework (18 items), DIVA-5 interviewing *principles* (onset, impairment, multiple settings, examples). These are references only; the product does not claim to perform an official DIVA-5 interview and does not reproduce copyrighted instrument text.
@@ -10,11 +12,30 @@
 
 ---
 
+## Changelog
+
+### v1.1 — 2026-12-07 (clinical corrections; re-lock required per §11)
+
+Each change corrects a systematic mis-scoring of the same evidence. No new questions, no new evidence fields, no change to the extractor prompt or schema.
+
+1. **§4 — counter-evidence and single context no longer downgrade status.**
+   *Rationale:* the extractor explicitly asks for counter-evidence on all 18 items, and "I focus fine when the task is interesting" is characteristic of ADHD rather than evidence against it. A single cited setting is DSM-5 criterion D's concern (§9a-D / Stage 4), so requiring ≥2 contexts per item double-counted D inside A. Counter-evidence is still recorded, still shown in the report, and lowers **confidence** (strong → moderate). `contexts.length = 0` still blocks readiness (§2/§3) but is not a clinical downgrade. Counting toward the threshold remains `supported` only — `partially_supported` means "not clearly above normal variation".
+2. **§9d — contradictions lower confidence, not the tier.**
+   *Rationale:* §8 already says contradictions "lower confidence but do not zero it out"; the consistency rule contradicted that by requiring `contradictions = 0`. Contradictions remain listed and reported.
+3. **§9b-F — a user-tied differential is `partially_supported`, not `not_supported`.**
+   *Rationale:* ADHD comorbidity with anxiety, depression, and sleep problems is common (~50%); a user acknowledging overlap is not disconfirming. A report note names the factor(s). `not_supported` is reserved for a future explicit "fully accounts for" signal, which no code path produces today.
+4. **§9a-B/§9b-B — duration is no longer a no-op.**
+   *Rationale:* "any answer ≥ Sometimes" made criterion B always pass. `met` now requires ≥ `SYMPTOM_THRESHOLD` (5) answers at Often/Very Often; all Never/Rarely stays `not_met`; everything else is `uncertain`. No new question is added. Known limitation: because `supported` already requires Often/Very Often, a symptomatic pattern (criterion A) always implies duration `met`. B is therefore no longer a no-op but is not independent evidence. An explicit persistence question is deferred.
+
+**Also fixed:** §0 item 1 said the adult symptom count includes `partially_supported`; it has always been computed from `supported` only and §9a says so. §0 now states `supported` only, matching the operative rule (this is a wording correction, not a behaviour change).
+
+---
+
 ## 0. Overview of evaluation logic
 
 The final assessment is produced **deterministically** from the evidence records. The AI cannot set the final conclusion. The engine computes:
 
-1. **Adult symptom count** — number of DSM-5 criteria rated `supported` or `partially_supported`, split by inattentive and hyperactive/impulsive domains.
+1. **Adult symptom count** — number of DSM-5 criteria rated `supported`, split by inattentive and hyperactive/impulsive domains.
 2. **Duration/persistence** — whether symptoms have persisted over the **≥6-month** timeframe (DSM-5 duration criterion).
 3. **Childhood-onset evidence** — strength rating from concrete pre-age-12 evidence.
 4. **Functional impairment** — number of affected life domains and number of settings.
@@ -107,14 +128,16 @@ A criterion is **complete** when the engine can assign one `status`:
 
 | Status | Rule |
 | --- | --- |
-| `supported` | Behavior occurs `Often`/`Very Often` in normal-range-or-higher frequency for the person, *and* a concrete example + context/consequence captured. |
-| `partially_supported` | Some evidence (e.g., `Sometimes` with a clear example, or `Often` but context-limited), but not clearly above normal variation. |
+| `supported` | Behavior occurs `Often`/`Very Often`, *and* a concrete example, at least one context, and a consequence are captured. |
+| `partially_supported` | Some evidence (e.g., `Sometimes` with a clear example), but not clearly above normal variation. |
 | `unsupported` | Behavior does not occur, or is situational/ordinary. |
 | `uncertain` | Insufficient evidence collected (user couldn't provide a concrete example despite bounded follow-up). |
 
+**v1.1 (§3.1):** counter-evidence and a single cited context do **not** downgrade `status`. Counter-evidence is recorded and may lower confidence; cross-situational presence is criterion D (§9a-D / §6). A record with no context at all is still not ready for a status (§2/§3) — that is evidence completeness, not a clinical downgrade.
+
 **Confidence** (`strong`/`moderate`/`weak`) is derived, not chosen by the AI:
-- `strong` — concrete example + context + consequence + (if relevant) counter-evidence considered.
-- `moderate` — example present but thin, or only one context.
+- `strong` — concrete example + context + consequence, and no counter-evidence recorded.
+- `moderate` — example present but thin (e.g., a `Sometimes` item with only one context), or counter-evidence recorded (v1.1).
 - `weak` — only a frequency answer, no example.
 
 ---
@@ -208,7 +231,7 @@ Flagged factors are surfaced **as considerations only** in the report — never 
 The protocol distinguishes a flagged factor (implicit plausible link) from a **strong alternative explanation** (explicit user-tied link):
 
 - **Flagged (partial):** factor reported + plausibly linked via Stage 2 symptom endorsement. Feeds §9b-F as `partially_supported`.
-- **Strong alternative:** factor reported AND the user explicitly tied it to ADHD-like symptoms in Stage 5 (`symptom_mentions` non-empty — e.g., "my anxiety makes it hard to focus"). Flags `F_not_better_explained` as `not_supported`.
+- **Strong alternative (user-tied):** factor reported AND the user explicitly tied it to ADHD-like symptoms in Stage 5 (`symptom_mentions` non-empty — e.g., "my anxiety makes it hard to focus"). As of v1.1 (§3.3) this also feeds `F_not_better_explained` as `partially_supported` and adds a report note naming the factor(s); it does **not** mark the criterion `not_supported`, because overlap/comorbidity is common and does not rule out ADHD. `not_supported` is reserved for a future explicit "fully accounts for" signal, which no code path produces today.
 
 The engine applies this distinction via `flagDifferentialEvidence` (M6), which enriches the flagged set with `symptom_mentions`-driven `strong` labels. The LLM interviewer only extracts `reported` + `symptom_mentions`; it never decides strong vs. partial.
 
@@ -244,7 +267,7 @@ The engine computes a **structured assessment summary** from stored evidence. **
 - `duration` = symptom persistence over the ≥6-month timeframe (`met` / `uncertain` / `not_met`).
 - `settings` = number of settings with concrete grounding (Stage 4).
 - `domains_impaired` = number of impairment domains with concrete examples.
-- `contradictions` = count of aggregated contradictory-evidence items (§8: per-criterion `counter_evidence` entries + childhood `evidence_against`). A count of ≥1 prevents the "Consistent" tier (§9d) and is surfaced in §9f notes.
+- `contradictions` = count of aggregated contradictory-evidence items (§8: per-criterion `counter_evidence` entries + childhood `evidence_against`). A count of ≥1 is listed in the report (§9f) and lowers the confidence of the affected criterion; it does not by itself block the "Consistent" tier (v1.1 §3.2).
 - `differentials_flagged` = count of flagged factors from §7.
 
 ### 9b. DSM-5 criteria checklist (attributed to DSM-5; evaluated as evidence, not a diagnosis)
@@ -254,11 +277,11 @@ These are the actual DSM-5 ADHD diagnostic criteria, each evaluated **as evidenc
 | DSM-5 criterion | How the engine reads it | Evidence source |
 | --- | --- | --- |
 | **A. Symptom count** — ≥5 symptoms from one domain (or combined) | `inatt_supported ≥ 5` OR `hyper_supported ≥ 5` (or both). | Stage 2 (§2 per-criterion status). |
-| **B. Persistence / duration** — several symptoms present for ≥6 months | `duration = met` (persistently over the past ~6 months), based on the core-answer timeframe across Stage 2 items. | Stage 2 core answers (§2). |
+| **B. Persistence / duration** — several symptoms present for ≥6 months | `duration = met`: ≥ `SYMPTOM_THRESHOLD` (5) core answers at `Often`/`Very Often` within the past ~6 months (v1.1 §3.4). All answers `Never`/`Rarely` → `not_met`; anything else → `uncertain`. | Stage 2 core answers (§2). |
 | **C. Age of onset** — several symptoms present before age 12 | `onset ∈ {strong, moderate}` (heuristic evidence rating). | Stage 3 (§5). |
 | **D. Settings** — symptoms present in ≥2 settings | `settings ≥ 2`. | Stage 4 (§6). |
 | **E. Clinically significant impairment** | `domains_impaired ≥ 1` with concrete grounding + user-reported impact. | Stage 4 (§6). |
-| **F. Not better explained** — disturbance not due to another condition | **Two-tier, informed by** `differentials_flagged` + `flagDifferentialEvidence`: (1) if a **strong alternative explanation** plausibly accounts for the symptoms (user explicitly tied a flagged factor to ADHD-like symptoms via `symptom_mentions`), this criterion is `not_supported`; (2) otherwise, if any factor is flagged, `partially_supported`; (3) if none flagged, `supported`. | Stage 5 (§7), as input only. |
+| **F. Not better explained** — disturbance not due to another condition | **Two-tier, informed by** `differentials_flagged` + `flagDifferentialEvidence`: (1) if any factor is flagged — including one the user explicitly tied to ADHD-like symptoms via `symptom_mentions` — this criterion is `partially_supported`, and the tied factor(s) are named in a report note (v1.1 §3.3); (2) if none is flagged, `supported`. `not_supported` is reserved for a future explicit "fully accounts for" signal, which no code path produces today. | Stage 5 (§7), as input only. |
 
 > Each DSM-5 criterion above is reported as **evidence-supported / partially-supported / not-supported**. The `≥5 symptoms`, `≥2 settings`, `onset`, `duration`, and `not better explained` values are **evidence-quality heuristics** standing in for "clear evidence," not a diagnostic determination. The engine **never** states that the user "has" or "does not have" ADHD.
 
@@ -270,10 +293,10 @@ These are the actual DSM-5 ADHD diagnostic criteria, each evaluated **as evidenc
 
 ### 9d. Evidence-consistency summary (for the report — not a diagnosis)
 
-The engine classifies the evidence profile for the report's "Overall assessment" line. "Broadly consistent" requires **all** of: a symptomatic pattern (≥5 in a domain), `onset ∈ {strong, moderate}`, `settings ≥ 2`, `domains_impaired ≥ 1`, `duration = met`, **and** no strong alternative explanation (i.e., `not better explained` not flagged as `not_supported`), **and** zero contradictions (`contradictions = 0`).
+The engine classifies the evidence profile for the report's "Overall assessment" line. "Broadly consistent" requires **all** of: a symptomatic pattern (≥5 in a domain), `onset ∈ {strong, moderate}`, `settings ≥ 2`, `domains_impaired ≥ 1`, `duration = met`, **and** no strong alternative explanation (i.e., `not better explained` not flagged as `not_supported`). Contradictions lower reported confidence and are listed, but they do not block the tier (v1.1 §3.2 / §8).
 
-- **Consistent with ADHD presentation** — symptomatic pattern present **and** onset `strong`/`moderate` **and** ≥2 settings **and** ≥1 impaired domain **and** `duration = met` **and** "not better explained" not supported against **and** `contradictions = 0`. *(Strongest evidence profile; not a diagnosis.)*
-- **Partially consistent** — symptomatic pattern present but one or more of: onset `weak`/`insufficient`; or `settings < 2`; or `domains_impaired = 0`; or `duration = uncertain`; or "not better explained" flagged against; or **≥1 contradiction** (notable contradictions lower confidence — §8).
+- **Consistent with ADHD presentation** — symptomatic pattern present **and** onset `strong`/`moderate` **and** ≥2 settings **and** ≥1 impaired domain **and** `duration = met` **and** "not better explained" not supported against. *(Strongest evidence profile; not a diagnosis.)*
+- **Partially consistent** — symptomatic pattern present but one or more of: onset `weak`/`insufficient`; or `settings < 2`; or `domains_impaired = 0`; or `duration = uncertain`; or "not better explained" flagged against. (Notable contradictions lower confidence — §8 — without changing the tier.)
 - **Insufficient evidence** — no symptomatic pattern; or `evidence_against` on onset; or strong evidence against on multiple settings; or `duration = not_met`. Contradictions alone do not cause Insufficient unless they fully negate the core pattern (no symptomatic pattern + `evidence_against` onset), which is already captured above.
 
 ### 9e. Recommendation tiers (product wording — never a diagnosis)
@@ -281,14 +304,14 @@ The engine classifies the evidence profile for the report's "Overall assessment"
 | Tier | Evidence profile | Product output |
 | --- | --- | --- |
 | **Consistent** | Symptomatic + onset + ≥2 settings. | "Your responses are consistent with how ADHD tends to present, and there is evidence of early onset and cross-setting impact. A professional ADHD evaluation may be worthwhile — especially to explore alternative explanations." |
-| **Partially consistent** | Symptomatic but onset/settings/impairment limited or uncertain, or notable contradictions. | "Some of your responses are consistent with ADHD, but supporting evidence (early onset, impact across settings, or impairment) is limited or uncertain. A professional evaluation may still be worthwhile to clarify." |
+| **Partially consistent** | Symptomatic but onset/settings/impairment limited or uncertain. | "Some of your responses are consistent with ADHD, but supporting evidence (early onset, impact across settings, or impairment) is limited or uncertain. A professional evaluation may still be worthwhile to clarify." |
 | **Insufficient** | No symptomatic pattern, or evidence against. | "This assessment does not show a pattern consistent with ADHD. If attention, organization, or energy difficulties still meaningfully affect your life, a professional evaluation may be worthwhile to explore other causes." |
 
 **Always add:** "This is not a medical diagnosis and does not replace an evaluation by a qualified clinician."
 
 ### 9f. Differential / "not better explained" / contradictory surface
 - **Differential check remains flagging only** (§7): factors that plausibly contribute to ADHD-like symptoms. These are never diagnosed here.
-- **Not better explained (two-tier):** if a flagged differential was explicitly tied by the user to ADHD-like symptoms (`symptom_mentions`), the report states it as a strong alternative — "X could also explain your symptoms; discuss this with a clinician when interpreting the assessment" — and §9b-F marks the criterion `not_supported`. If flagged but not user-tied, it is a partial consideration only.
+- **Not better explained (two-tier):** if a flagged differential was explicitly tied by the user to ADHD-like symptoms (`symptom_mentions`), the report names it in a dedicated note ("these may contribute to or overlap with the reported difficulties, but on their own do not rule out ADHD — comorbidity is common") and §9b-F remains `partially_supported` (v1.1 §3.3). If flagged but not user-tied, it is a partial consideration only.
 - Contradictions are always listed.
 - If ≥1 flagged differential exists, the summary adds: "Some factors you mentioned (e.g., sleep problems) could also explain ADHD-like symptoms; discuss these with a clinician."
 
