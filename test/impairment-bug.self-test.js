@@ -150,7 +150,53 @@ function mockFetch(responseBody) {
   pass('impairment: non-concrete domain filtered (only domain with example survives)', result3 && result3.domains_impaired.length === 1 && result3.domains_impaired[0].domain === 'Work',
     `domains=${result3 && JSON.stringify(result3.domains_impaired)}`);
 
-  // --- TEST 4: Production defect no longer triggers (no "filter is not a function") ---
+  // --- TEST 5: model's own concrete judgment is honored (C2) ---
+  // The prompt asks the model for `concrete` ("bare assertions are NOT concrete").
+  // concrete=true requires the model's boolean AND a non-empty example.
+  const raw5 = {
+    domains_impaired: [
+      { domain: 'Work', example: 'missed the Q3 report deadline last Tuesday', concrete: true },
+      { domain: 'Relationships', example: 'it affects everything', concrete: false },
+      { domain: 'Finance', example: '', concrete: true },
+    ],
+    settings: [
+      { setting: 'work', example: 'open-plan office noise', concrete: true },
+      { setting: 'home', example: 'yes, at home', concrete: false },
+    ],
+    uncertainty: 'I could not think of a specific case for the rest',
+  };
+  const restore5 = mockFetch({
+    id: 'chatcmmsg-5', object: 'chat.completion', model: 'llama-3.1-8b-instant',
+    choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(raw5) } }],
+    usage: { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 },
+  });
+
+  let result5;
+  try {
+    result5 = await interviewer.extractEvidence({
+      stage: 'impairment', probe: IM_TEST_PROBE,
+      priorEvidence: { examples: [], settings: [] },
+      transcript: [], userAnswer: 'test',
+    });
+  } catch (e) {}
+  restore5();
+
+  const workEntry = result5 && result5.domains_impaired.find(d => d.domain === 'Work');
+  pass('impairment concrete: model concrete:true + specific example -> concrete:true', !!(workEntry && workEntry.concrete === true),
+    `concrete=${workEntry && workEntry.concrete}`);
+  const bareEntry = result5 && result5.domains_impaired.find(d => d.domain === 'Relationships');
+  pass('impairment concrete: model concrete:false bare assertion -> concrete:false', !!(bareEntry && bareEntry.concrete === false),
+    `concrete=${bareEntry && bareEntry.concrete}`);
+  const emptyExEntry = result5 && result5.domains_impaired.find(d => d.domain === 'Finance');
+  pass('impairment concrete: missing example filtered out even when model says concrete:true', !emptyExEntry,
+    `domains=${result5 && JSON.stringify(result5.domains_impaired.map(d => d.domain))}`);
+  const homeEntry = result5 && result5.settings.find(s => s.setting === 'home');
+  pass('impairment concrete: settings honor model concrete:false too', !!(homeEntry && homeEntry.concrete === false),
+    `concrete=${homeEntry && homeEntry.concrete}`);
+  pass('impairment concrete: explicit uncertainty passes through', result5 && result5.uncertainty === raw5.uncertainty,
+    `uncertainty=${result5 && result5.uncertainty}`);
+
+  // --- TEST 6: Production defect no longer triggers (no "filter is not a function") ---
   const wasFixed = error1 === undefined && error2 === undefined;
   pass('REGRESSION: "filter is not a function" defect resolved in extractImpairmentEvidence', wasFixed,
     `errors=${[error1, error2].filter(Boolean).join('; ')}`);

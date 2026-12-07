@@ -148,6 +148,7 @@ function begin(state) {
     state.stage = 'REPORT';
     state.duration = engine.deriveDuration(state);
     state.report = engine.evaluate(state);
+    attachDataQualityNote(state);
     return { completed: true, report: localizeReport(state, state.report), progress: getProgress(state) };
   }
   state.pending = { cid: criterion.id, kind: 'core', followups: 0 };
@@ -332,6 +333,7 @@ async function processTurn(state, userAnswer) {
     if (ret.completed) {
       state.stage = 'REPORT';
       state.report = engine.evaluate(state);
+      attachDataQualityNote(state);
       state.pending = null;
       return { stage: 'REPORT', completed: true, report: localizeReport(state, state.report), transitioned: true, progress: getProgress(state) };
     }
@@ -347,6 +349,7 @@ async function processTurn(state, userAnswer) {
 function getReport(state) {
   if (state.stage !== 'REPORT') return null;
   if (!state.report) state.report = engine.evaluate(state);
+  attachDataQualityNote(state);
   // Localize visible report strings (recommendation, disclaimer, labels) per §10C.
   return localizeReport(state, state.report);
 }
@@ -459,6 +462,70 @@ function getProgress(state) {
   return { stage, label: stage, completed: 0, total: 0, pct: 0, current: (state.pending && state.pending.cid) || null, lang };
 }
 
+// --- Extraction-failure handling (Stages 3-5) ---
+// Fresh per-turn extraction defaults (factories, not shared mutable objects).
+// A failed extraction merges NOTHING — the caller re-asks the probe or records
+// an explicit extraction_failed marker instead. Never a silent false/absent.
+function defaultChildhoodExtract() { return { memories: [] }; }
+function defaultImpairmentExtract() { return { domains_impaired: [], settings: [], uncertainty: null }; }
+function defaultDifferentialExtract() { return { reported: false, uncertainty: null, symptom_mentions: [] }; }
+
+// Extraction with one immediate retry. Resolves { extracted } on success, or
+// { extracted: null, error } when both attempts fail (e.g. timeout/abort —
+// treated as an extraction error on the existing error path by the caller).
+async function extractWithRetry(buildArgs) {
+  try {
+    return { extracted: await extractEvidence(buildArgs()), error: null };
+  } catch (e1) {
+    try {
+      return { extracted: await extractEvidence(buildArgs()), error: null };
+    } catch (e2) {
+      return { extracted: null, error: e2.message };
+    }
+  }
+}
+
+// Record an explicit extraction-failure marker for a probe id on a stage object.
+// Stored as a probe-id list OUTSIDE clinical evidence, so it cannot affect any
+// status, count, rating, or tier.
+function recordExtractionFailed(stageState, probeId) {
+  if (!stageState) return;
+  if (!Array.isArray(stageState.extraction_failed)) stageState.extraction_failed = [];
+  if (probeId && stageState.extraction_failed.indexOf(probeId) === -1) stageState.extraction_failed.push(probeId);
+}
+
+// Collect explicit extraction-failure markers across Stages 3-5 for the
+// data-quality note. Markers live outside clinical evidence by construction.
+function collectExtractionFailures(state) {
+  const out = [];
+  const ch = (state.childhood && state.childhood.extraction_failed) || [];
+  for (const id of ch) out.push({ stage: 'CHILDHOOD', probe: id });
+  const im = (state.impairment && state.impairment.extraction_failed) || [];
+  for (const id of im) out.push({ stage: 'IMPAIRMENT', probe: id });
+  const df = (state.differential && state.differential.factors) || [];
+  for (const f of df) {
+    if (f && f.extraction_failed) out.push({ stage: 'DIFFERENTIAL', probe: f.factor });
+  }
+  return out;
+}
+
+function dataQualityNoteText(lang, failures) {
+  const probes = failures.map(f => f.stage + ':' + f.probe).join(', ');
+  if (lang === 'fa') {
+    return 'نکته کیفیت داده‌ها: استخراج خودکار شواهد برای ' + failures.length + ' پرسش (' + probes + ') ناموفق بود. این موارد به‌عنوان «غایب» ثبت نشده‌اند و بر نتیجه ارزیابی اثر نگذاشته‌اند.';
+  }
+  return 'Data-quality note: automatic evidence extraction failed for ' + failures.length + ' probe(s) (' + probes + '). These items were not recorded as absent and did not affect the assessment outcome.';
+}
+
+// Attach (or clear) the data-quality note on the final report. Informational
+// only — it never touches clinical status, counts, ratings, or tiers.
+function attachDataQualityNote(state) {
+  if (!state.report || typeof state.report !== 'object') return;
+  const failures = collectExtractionFailures(state);
+  if (failures.length) state.report.data_quality_note = dataQualityNoteText(state.lang, failures);
+  else delete state.report.data_quality_note;
+}
+
 // --- §5: Stage 3 — Childhood-onset evidence (additive; does not alter Stage 2 flow) ---
 // The engine asks concrete pre-age-12 probes DETERMINISTICALLY. The LLM interviewer only
 // extracts recalled childhood memories into a structured array. The engine then rates onset
@@ -481,8 +548,6 @@ function beginStage3(state) {
     progress: getProgress(state),
   };
 }
-
-const CHILDHOOD_EXTRACT_DEFAULT = { memories: [] };
 
 // Merge extractor-returned childhood memories into the stage's evidence pile (deduped by behavior).
 function mergeChildhoodEvidence(state, extracted) {
@@ -513,25 +578,39 @@ async function processStage3Turn(state, userAnswer) {
     return { completed: true, stage: 'CHILDHOOD', onset: state.onset, evidence: state.childhood.evidence.slice(), progress: getProgress(state) };
   }
 
-  let extracted = CHILDHOOD_EXTRACT_DEFAULT;
-  let extractionError = null;
-  try {
-    extracted = await extractEvidence({
-      stage: 'childhood',
-      probe,
-      priorEvidence: { memories: state.childhood.evidence },
-      transcript: state.transcript,
-      userAnswer,
-      lang,
-    });
-  } catch (e) {
-    extractionError = e.message;
-  }
-  if (extracted) mergeChildhoodEvidence(state, extracted);
+  const { extracted, error: extractionError } = await extractWithRetry(() => ({
+    stage: 'childhood',
+    probe,
+    priorEvidence: { memories: state.childhood.evidence },
+    transcript: state.transcript,
+    userAnswer,
+    lang,
+  }));
 
-  state.childhood.probesAsked = (state.childhood.probesAsked || 0) + 1;
   appendTranscript(state, 'user', userAnswer || '(no answer)');
   if (extractionError) appendTranscript(state, 'engine', `childhood extraction error: ${extractionError}`);
+
+  if (!extracted && !pending.extractionRetry) {
+    // Both attempts failed: re-ask the same probe once. Nothing is merged —
+    // no silent absent is recorded.
+    state.pending = { stage: 'CHILDHOOD', probe: idx, kind: 'childhood', extractionRetry: true };
+    return {
+      question: engine.childhoodQuestion(probe, lang),
+      probeId: probe.id,
+      kind: 'childhood',
+      completed: false,
+      extraction_retry: true,
+      progress: getProgress(state),
+    };
+  }
+  if (!extracted) {
+    // Second consecutive failure for this probe: explicit marker, then advance.
+    recordExtractionFailed(state.childhood, probe.id);
+  } else {
+    mergeChildhoodEvidence(state, extracted);
+  }
+
+  state.childhood.probesAsked = (state.childhood.probesAsked || 0) + 1;
 
   const nextIdx = idx + 1;
   if (nextIdx < engine.CHILDHOOD_PROBES.length) {
@@ -588,7 +667,6 @@ const IMPAIRMENT_PROBES = [
 function impairmentProbePrompt(id, lang) {
   return id === 'settings' ? engine.formatSettingsQuestion(lang) : engine.formatImpairmentQuestion(lang);
 }
-const IMPAIRMENT_EXTRACT_DEFAULT = { domains_impaired: [], settings: [], uncertainty: null };
 
 function mergeImpairmentEvidence(state, extracted) {
   const imp = state.impairment;
@@ -625,26 +703,40 @@ async function processStage4Turn(state, userAnswer) {
     return { completed: true, stage: 'IMPAIRMENT', ...a, progress: getProgress(state) };
   }
 
-  let extracted = IMPAIRMENT_EXTRACT_DEFAULT;
-  let extractionError = null;
-  try {
-    extracted = await extractEvidence({
-      stage: 'impairment',
-      probe: { id: probe.id, prompt: impairmentProbePrompt(probe.id, 'en') },
-      priorEvidence: { examples: state.impairment.examples, settings: state.impairment.settings },
-      transcript: state.transcript,
-      userAnswer,
-      lang,
-    });
-  } catch (e) {
-    extractionError = e.message;
+  const { extracted, error: extractionError } = await extractWithRetry(() => ({
+    stage: 'impairment',
+    probe: { id: probe.id, prompt: impairmentProbePrompt(probe.id, 'en') },
+    priorEvidence: { examples: state.impairment.examples, settings: state.impairment.settings },
+    transcript: state.transcript,
+    userAnswer,
+    lang,
+  }));
+
+  appendTranscript(state, 'user', userAnswer || '(no answer)');
+  if (extractionError) appendTranscript(state, 'engine', `impairment extraction error: ${extractionError}`);
+
+  if (!extracted && !pending.extractionRetry) {
+    // Both attempts failed: re-ask the same probe once. Nothing is merged —
+    // no silent absent is recorded.
+    state.pending = { stage: 'IMPAIRMENT', probe: idx, kind: 'impairment', extractionRetry: true };
+    return {
+      question: impairmentProbePrompt(probe.id, lang),
+      probeId: probe.id,
+      kind: 'impairment',
+      completed: false,
+      extraction_retry: true,
+      progress: getProgress(state),
+    };
   }
-  if (extracted) mergeImpairmentEvidence(state, extracted);
+  if (!extracted) {
+    // Second consecutive failure for this probe: explicit marker, then advance.
+    recordExtractionFailed(state.impairment, probe.id);
+  } else {
+    mergeImpairmentEvidence(state, extracted);
+  }
 
   state.impairment.probesAsked = (state.impairment.probesAsked || 0) + 1;
   state.impairment.probe = idx;
-  appendTranscript(state, 'user', userAnswer || '(no answer)');
-  if (extractionError) appendTranscript(state, 'engine', `impairment extraction error: ${extractionError}`);
 
   const nextIdx = idx + 1;
   if (nextIdx < IMPAIRMENT_PROBES.length) {
@@ -686,7 +778,6 @@ function beginStage5(state) {
 }
 
 const DIFFERENTIAL_PROBES = engine.DIFFERENTIAL_FACTORS;
-const DIFFERENTIAL_EXTRACT_DEFAULT = { reported: false, uncertainty: null, symptom_mentions: [] };
 
 function mergeDifferentialEvidence(state, extracted) {
   const f = state.differential.factors;
@@ -711,37 +802,60 @@ async function processStage5Turn(state, userAnswer) {
     return { completed: true, stage: 'DIFFERENTIAL', flagged: state.differentials_flagged, progress: getProgress(state) };
   }
 
-  let extracted = DIFFERENTIAL_EXTRACT_DEFAULT;
-  let extractionError = null;
-  try {
-    extracted = await extractEvidence({
-      stage: 'differential',
-      probe: { id: factor.id, prompt: factor.probe },
-      priorEvidence: { factors: state.differential.factors },
-      transcript: state.transcript,
-      userAnswer,
-      lang,
-    });
+  const { extracted, error: extractionError } = await extractWithRetry(() => ({
+    stage: 'differential',
+    probe: { id: factor.id, prompt: factor.probe },
+    priorEvidence: { factors: state.differential.factors },
+    transcript: state.transcript,
+    userAnswer,
+    lang,
+  }));
+
+  appendTranscript(state, 'user', userAnswer || '(no answer)');
+  if (extractionError) appendTranscript(state, 'engine', `differential extraction error: ${extractionError}`);
+
+  if (!extracted && !pending.extractionRetry) {
+    // Both attempts failed: re-ask the same probe once. Nothing is merged —
+    // no silent absent is recorded.
+    state.pending = { stage: 'DIFFERENTIAL', probe: idx, kind: 'differential', extractionRetry: true };
+    return {
+      question: engine.formatDifferentialQuestion(factor, lang),
+      probeId: factor.id,
+      kind: 'differential',
+      completed: false,
+      extraction_retry: true,
+      progress: getProgress(state),
+    };
+  }
+  if (!extracted) {
+    // Second consecutive failure for this probe: record an explicit marker on
+    // the factor record — never a silent reported:false. reported is true only
+    // when the deterministic yes/no classifier grounded it in the actual answer;
+    // otherwise null (unknown). Falsy either way, so flagging is unaffected.
+    const marked = defaultDifferentialExtract();
+    marked.factor = factor.id;
+    const ynFail = classifyYesNo(userAnswer);
+    marked.reported = ynFail === true ? true : null;
+    marked.uncertainty = detectUncertainty(userAnswer, lang);
+    marked.extraction_failed = true;
+    state.differential.factors.push(marked);
+  } else {
     extracted.factor = factor.id;
-   } catch (e) {
-     extractionError = e.message;
-   }
-   // §3: Pre-classify yes/no answers deterministically (Issue #3).
-   var yn = classifyYesNo(userAnswer);
-   if (yn !== null) {
-     extracted.reported = yn;
-   }
-   if (detectUncertainty(userAnswer, lang) && !extracted.uncertainty) {
-     extracted.uncertainty = lang === 'fa'
-       ? 'کاربر گفته است «' + userAnswer.trim() + '» — عدم قطعیت.'
-       : 'User indicated "' + userAnswer.trim() + '" — uncertainty.';
-   }
-   if (extracted) mergeDifferentialEvidence(state, extracted);
+    // §3: Pre-classify yes/no answers deterministically (Issue #3).
+    var yn = classifyYesNo(userAnswer);
+    if (yn !== null) {
+      extracted.reported = yn;
+    }
+    if (detectUncertainty(userAnswer, lang) && !extracted.uncertainty) {
+      extracted.uncertainty = lang === 'fa'
+        ? 'کاربر گفته است «' + userAnswer.trim() + '» — عدم قطعیت.'
+        : 'User indicated "' + userAnswer.trim() + '" — uncertainty.';
+    }
+    mergeDifferentialEvidence(state, extracted);
+  }
 
   state.differential.probesAsked = (state.differential.probesAsked || 0) + 1;
   state.differential.probe = idx;
-  appendTranscript(state, 'user', userAnswer || '(no answer)');
-  if (extractionError) appendTranscript(state, 'engine', `differential extraction error: ${extractionError}`);
 
   const nextIdx = idx + 1;
   if (nextIdx < DIFFERENTIAL_PROBES.length) {
@@ -960,6 +1074,7 @@ function exportHumanReadable(state, report) {
     }
     if (r.differential_note) push('Note: ' + r.differential_note);
     if (r.contradiction_note) push('Note: ' + r.contradiction_note);
+    if (r.data_quality_note) push('Note: ' + r.data_quality_note);
   }
 
   push('');

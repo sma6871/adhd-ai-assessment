@@ -147,16 +147,6 @@ function hasMoreCriteria(state) {
 
 // --- §9: deterministic final evaluation (no LLM) ---
 
-function countSupported(domainIds) {
-  // domainIds: array of criterion ids
-  let n = 0;
-  for (const id of domainIds) {
-    const r = this.criteria[id];
-    if (r && r.status === 'supported') n++;
-  }
-  return n;
-}
-
 function evaluate(state) {
   const inattIds = INATTENTIVE.map(c => c.id);
   const hyperIds = HYPERACTIVE.map(c => c.id);

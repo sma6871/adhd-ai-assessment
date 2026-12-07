@@ -115,6 +115,75 @@ function stateWith(cores, factors) {
   if (!eOk) failures++;
   console.log(`${eOk ? 'PASS' : 'FAIL'}: integration extraction-error -> flagged=${stateE.differentials_flagged.length} probesAsked=${stateE.differential.probesAsked} completed=${resE.completed}`);
 
+  // B2: extraction failure records extraction_failed markers, NOT silent reported:false.
+  // First double-failure re-asks the same probe (no merge); second records the marker and advances.
+  setFakeFn(async function () { throw new Error('network down'); });
+  delete require.cache[require.resolve(path.join(ROOT, 'model/assessment'))];
+  const aF = require(path.join(ROOT, 'model/assessment'));
+  const stateF = aF.createStage2Assessment('fail5unit');
+  for (const c of aF.CRITERIA) stateF.criteria[c.id] = { criterion: c.id, status: 'supported', confidence: 'strong', core_answer: 'Often', example: 'x', contexts: ['work', 'home'], consequence: 'y', counter_evidence: [], uncertainty: null, tries: 1, followups: 0, source: 'interview' };
+  aF.beginStage5(stateF);
+  const rF1 = await aF.processStage5Turn(stateF, 'some plain answer');
+  const reaskOk = rF1.extraction_retry === true && rF1.completed === false
+    && stateF.differential.factors.length === 0
+    && stateF.pending.probe === 0 && stateF.pending.extractionRetry === true;
+  if (!reaskOk) failures++;
+  console.log(`${reaskOk ? 'PASS' : 'FAIL'}: B2 first failure re-asks same probe with no merge -> retry=${rF1.extraction_retry} factors=${stateF.differential.factors.length} pending=${JSON.stringify(stateF.pending)}`);
+  const rF2 = await aF.processStage5Turn(stateF, 'some plain answer');
+  const f0 = stateF.differential.factors[0];
+  const markOk = rF2.extraction_retry === undefined && f0 && f0.factor === 'anxiety'
+    && f0.extraction_failed === true && f0.reported !== false
+    && stateF.pending.probe === 1;
+  if (!markOk) failures++;
+  console.log(`${markOk ? 'PASS' : 'FAIL'}: B2 second failure records extraction_failed (not reported:false) and advances -> factor=${f0 && JSON.stringify(f0)} pendingProbe=${stateF.pending.probe}`);
+
+  // B2: full pipeline with stage-5 extraction always failing: no false flags, tier
+  // matches the explicit-"no" run, and the final report carries a data-quality note.
+  async function fullPipelineWithDifferentialFail(failDifferential) {
+    require.cache[extractorPath].exports = {
+      extractEvidence: async function ({ stage, probe, criterion }) {
+        if (stage === 'childhood') {
+          return { memories: [
+            { behavior: 'could not sit still, teacher noted', age: 7, source: 'teacher', concrete: true, against: false, vague: false },
+            { behavior: 'frequently lost homework', age: 8, source: 'memory', concrete: true, against: false, vague: false },
+          ], uncertainty: null };
+        }
+        if (stage === 'impairment') {
+          if (probe.id === 'domains') return { domains_impaired: [{ domain: 'Work', example: 'missed deadlines in office', concrete: true }, { domain: 'Relationships', example: 'forgot partner anniversary', concrete: true }], settings: [], uncertainty: null };
+          if (probe.id === 'settings') return { domains_impaired: [], settings: [{ setting: 'work', example: 'office deadlines', concrete: true }, { setting: 'home', example: 'dinner table', concrete: true }], uncertainty: null };
+          return { domains_impaired: [], settings: [], uncertainty: null };
+        }
+        if (stage === 'differential') {
+          if (failDifferential) throw new Error('network down');
+          return { reported: false, uncertainty: null, symptom_mentions: [] };
+        }
+        return { core_answer: 'Often', example: 'ex', contexts: ['work', 'home'], consequence: 'cost', counter_evidence: [], uncertainty: null };
+      },
+    };
+    delete require.cache[require.resolve(path.join(ROOT, 'model/assessment'))];
+    const A = require(path.join(ROOT, 'model/assessment'));
+    const s = A.createStage2Assessment('fullfail5');
+    A.begin(s);
+    for (let t = 0; t < 600; t++) { const r = await A.processTurn(s, 'Often, for example...'); if (r.completed) break; }
+    return s;
+  }
+  const sFailAll = await fullPipelineWithDifferentialFail(true);
+  const sExplicitNo = await fullPipelineWithDifferentialFail(false);
+  const allMarked = sFailAll.differential.factors.length === engine.DIFFERENTIAL_FACTORS.length
+    && sFailAll.differential.factors.every(f => f.extraction_failed === true && f.reported !== false);
+  if (!allMarked) failures++;
+  console.log(`${allMarked ? 'PASS' : 'FAIL'}: B2 all stage-5 probes marked extraction_failed, none reported:false -> factors=${JSON.stringify(sFailAll.differential.factors.map(f => ({ factor: f.factor, reported: f.reported, failed: f.extraction_failed })))}`);
+  const noFalseFlags = sFailAll.differentials_flagged.length === 0;
+  if (!noFalseFlags) failures++;
+  console.log(`${noFalseFlags ? 'PASS' : 'FAIL'}: B2 failures produce no false flags -> flagged=${JSON.stringify(sFailAll.differentials_flagged)}`);
+  const tierParity = sFailAll.stage === 'REPORT' && sExplicitNo.stage === 'REPORT'
+    && sFailAll.report && sExplicitNo.report && sFailAll.report.tier === sExplicitNo.report.tier;
+  if (!tierParity) failures++;
+  console.log(`${tierParity ? 'PASS' : 'FAIL'}: B2 tier unchanged vs explicit-no run -> failTier=${sFailAll.report && sFailAll.report.tier} noTier=${sExplicitNo.report && sExplicitNo.report.tier}`);
+  const noteOk = !!(sFailAll.report && typeof sFailAll.report.data_quality_note === 'string' && sFailAll.report.data_quality_note.length > 0);
+  if (!noteOk) failures++;
+  console.log(`${noteOk ? 'PASS' : 'FAIL'}: B2 final report carries data-quality note -> note=${sFailAll.report && JSON.stringify(sFailAll.report.data_quality_note).slice(0, 80)}`);
+
   // --- Full regression: Stage 2 -> 3 -> 4 -> 5 pipeline, then §9 evaluation uses §5/§6/§7 outputs. ---
   async function fullPipeline(stage2Core, childhoodMemories, impairmentEvidence, factorReports) {
     require.cache[extractorPath].exports = {

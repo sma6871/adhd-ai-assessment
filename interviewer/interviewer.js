@@ -119,6 +119,7 @@ function normalizeChildhoodMemory(m) {
 
 async function extractChildhoodEvidence({ probe, priorEvidence, transcript, userAnswer, lang }, signal) {
   if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set in the environment.');
+  signal = signal || AbortSignal.timeout(20000);
   const langNote = lang === 'fa' ? LANG_INSTRUCTION_FA : LANG_INSTRUCTION_EN;
   const res = await fetch(GROQ_URL, {
     method: 'POST',
@@ -184,6 +185,7 @@ Return STRICT JSON only (no prose, no markdown fences) with EXACTLY:
 
 async function extractImpairmentEvidence({ probe, priorEvidence, transcript, userAnswer, lang }, signal) {
   if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set in the environment.');
+  signal = signal || AbortSignal.timeout(20000);
   const langNote = lang === 'fa' ? LANG_INSTRUCTION_FA : LANG_INSTRUCTION_EN;
   const res = await fetch(GROQ_URL, {
     method: 'POST',
@@ -231,12 +233,13 @@ async function extractImpairmentEvidence({ probe, priorEvidence, transcript, use
     domains_impaired: cleanList(parsed.domains_impaired, { domain: '', example: '', concrete: false }).map(x => ({
       domain: typeof x.domain === 'string' && x.domain.trim() ? x.domain.trim() : null,
       example: typeof x.example === 'string' && x.example.trim() ? x.example.trim() : null,
-      concrete: !!(x.example && x.example.trim()), // concrete => backed by a specific example
+      // Honor the model's own concrete judgment AND require a non-empty example.
+      concrete: !!x.concrete && !!(x.example && x.example.trim()),
     })).filter(x => x.domain && x.example),
     settings: cleanList(parsed.settings, { setting: '', example: '', concrete: false }).map(x => ({
       setting: typeof x.setting === 'string' && x.setting.trim() ? x.setting.trim() : null,
       example: typeof x.example === 'string' && x.example.trim() ? x.example.trim() : null,
-      concrete: !!(x.example && x.example.trim()),
+      concrete: !!x.concrete && !!(x.example && x.example.trim()),
     })).filter(x => x.setting && x.example),
     uncertainty: typeof parsed.uncertainty === 'string' && parsed.uncertainty.trim() ? parsed.uncertainty.trim() : null,
   };
@@ -260,6 +263,7 @@ Return STRICT JSON only (no prose, no markdown fences) with EXACTLY:
 
 async function extractDifferentialEvidence({ probe, priorEvidence, transcript, userAnswer, lang }, signal) {
   if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set in the environment.');
+  signal = signal || AbortSignal.timeout(20000);
   const langNote = lang === 'fa' ? LANG_INSTRUCTION_FA : LANG_INSTRUCTION_EN;
   const res = await fetch(GROQ_URL, {
     method: 'POST',
@@ -304,6 +308,7 @@ async function extractDifferentialEvidence({ probe, priorEvidence, transcript, u
 }
 
 async function extractCriterionEvidence({ criterion, priorEvidence, transcript, userAnswer, lang }, signal) {
+  signal = signal || AbortSignal.timeout(20000);
   const res = await fetch(GROQ_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${GROQ_API_KEY}`, 'Content-Type': 'application/json' },
