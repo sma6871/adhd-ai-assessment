@@ -1082,6 +1082,8 @@ function exportHumanReadable(state, report) {
   push('');
   push(r && r.disclaimer ? r.disclaimer : 'This is not a medical diagnosis and does not replace an evaluation by a qualified clinician.');
   push('Screening, not a diagnosis.');
+  var crisisLine = locales.resultUILabel('crisisFooter', lang);
+  if (crisisLine) { push(''); push(crisisLine); }
 
   return lines.join('\n');
 }

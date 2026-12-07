@@ -85,6 +85,8 @@ html[dir="rtl"] .badge { margin-inline-end: 0; margin-inline-start: 6px; }
 .input-area button:disabled { opacity: .45; cursor: not-allowed; background: var(--ff-outline); color: var(--ff-on-surface-variant); }
 .input-area button:hover:not(:disabled) { opacity: .85; }
 .input-hint { padding: 0 24px 6px; font-size: 11px; color: var(--ff-on-surface-variant); font-family: var(--ff-font-label); letter-spacing: .05em; }
+/* Persistent crisis footer: low visual weight, same tokens as other quiet footers. */
+.crisis-line { margin: 6px 24px 0; font-size: 11px; line-height: 1.6; color: var(--ff-on-surface-variant); font-family: var(--ff-font-label); text-align: center; }
 .freq-options { display: none; flex-wrap: wrap; gap: 6px; align-content: center; justify-content: center; width: 100%; opacity: 1; transition: opacity .15s ease; }
 button.freq-opt { flex: 0 1 auto; min-width: 0; height: 36px; padding: 0 14px; border: 1px solid var(--ff-outline-variant); border-radius: var(--ff-radius-full); background: var(--ff-surface-container-lowest); color: var(--ff-on-surface); font-size: 14px; font-weight: 500; line-height: 36px; cursor: pointer; text-align: center; white-space: nowrap; transition: background .12s ease, border-color .15s ease, color .15s ease; outline: none; font-family: inherit; }
 button.freq-opt:hover { background: var(--ff-secondary-container); border-color: var(--ff-secondary); color: var(--ff-on-secondary-container); }
@@ -765,7 +767,7 @@ function renderInput() {
       '<div class="freq-options" id="freq-options"></div>' +
       '<textarea id="ta" rows="4" autocomplete="off" aria-label="Your answer"></textarea>' +
       '<button id="send" type="button">' + esc(g().sendBtn) + '</button>' +
-      '</div><div class="input-hint">' + esc(g().headerSubtitle) + '</div>';;
+      '</div><div class="input-hint">' + esc(g().headerSubtitle) + '</div><div class="crisis-line" id="crisis-line"></div>';
     const ta = byId('ta'); const btn = byId('send');
     ta.addEventListener('input', function () { btn.disabled = !ta.value.trim(); });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!btn.disabled) submit(); } });
@@ -806,6 +808,8 @@ function renderInput() {
   }
   const hint = slot.querySelector('.input-hint');
   if (hint) hint.textContent = g().headerSubtitle;
+  const crisisLine = byId('crisis-line');
+  if (crisisLine) crisisLine.textContent = g().crisisFooter || '';
    if (isCore && freqBox) {
     const first = freqBox.querySelector('.freq-opt');
     if (first) first.focus();
@@ -1089,6 +1093,7 @@ function buildReport(r) {
   h += '<div class="report-footer">' +
     '<button type="button" class="back-btn" data-action="backToStart">' + esc(t.backToStart) + '</button>' +
     '<div class="quiet">' + esc(R.disclaimer || (t.footer || '')) + '</div>' +
+    '<div class="quiet" style="margin-top:8px">' + esc(gg.crisisFooter || '') + '</div>' +
     '</div>';
   return h;
 }
