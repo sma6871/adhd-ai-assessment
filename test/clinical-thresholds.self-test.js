@@ -114,14 +114,11 @@ function defaultRow(onsetOpts) {
 
   // =========================================================================
   // #4 User ties SLEEP problems to focus. 3.3: F = partially_supported (not
-  // not_supported), factor named in the report, tier not Insufficient.
-  // Onset is 'weak' here, so the tier is Partially consistent regardless of the
-  // differential — the assertion that matters is that the differential does not
-  // produce not_supported / Insufficient.
+  // not_supported) and the tier stays Consistent; the factor is named.
   // =========================================================================
   {
     const st = stateWith(c => rec(c, c.id.startsWith('INATT_') ? 'Often' : 'Never'));
-    st.onset = 'weak';
+    st.onset = 'strong';
     st.settings = ['work', 'home'];
     st.domains_impaired = ['Work', 'Relationships'];
     st.differential = {
@@ -133,13 +130,13 @@ function defaultRow(onsetOpts) {
     st.differentials_flagged = ev.flagged;
     const rep = engine.evaluate(st);
     const ok = rep.dsm5_criteria.F_not_better_explained === 'partially_supported'
-      && rep.tier === 'Partially consistent'
-      && rep.tier !== 'Insufficient'
+      && rep.tier === 'Consistent'
+      && st.duration === 'met'
       && typeof rep.not_better_explained_note === 'string'
       && rep.not_better_explained_note.includes('Sleep problems')
       && rep.summary.includes('Sleep problems');
-    pass('#4 sleep tied to focus -> F partially_supported, tier Partially consistent, factor named', ok,
-      `F=${rep.dsm5_criteria.F_not_better_explained} tier=${rep.tier} note=${JSON.stringify(rep.not_better_explained_note)}`);
+    pass('#4 sleep tied to focus -> F partially_supported, tier Consistent, factor named', ok,
+      `F=${rep.dsm5_criteria.F_not_better_explained} tier=${rep.tier} duration=${st.duration} note=${JSON.stringify(rep.not_better_explained_note)}`);
   }
 
   // =========================================================================
