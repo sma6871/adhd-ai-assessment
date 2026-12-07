@@ -1,5 +1,7 @@
 # ADHD LLM Extraction Benchmark — Comparison Report
 
+> This report reflects the 2026-08-10 baseline run. Its scoring currently rewards non-responses on the fabrication/normalization dimensions (known issue, deferred; no benchmark code was changed).
+
 - **Run id:** `run-2026-08-10T12-55-34`
 - **Generated:** 2026-08-10T13:11:13.980Z
 - **Cases:** 48 (stages: criterion / childhood / impairment / differential); human-authored GOLD per CLINICAL_ADHD_PROTOCOL.md
