@@ -142,6 +142,35 @@ const cases = {
     console.log(`${ok ? 'PASS' : 'FAIL'}: rateOnset "${label}" -> ${got} (expected ${exp})`);
   }
 
+  // --- V2: extraction failure must not change the onset rating or stall progression.
+  // An always-failing extractor merges nothing; each probe is re-asked once, then marked
+  // extraction_failed and the stage advances. Compare with a no-failure run
+  // that legitimately captures no memories.
+  async function runStage3Extraction(fake) {
+    setFake(fake);
+    const a3 = require(path.join(ROOT, 'model/assessment'));
+    const state = makeState();
+    a3.beginStage3(state);
+    let res;
+    const maxTurns = engine.CHILDHOOD_PROBES.length * 2 + 4;
+    for (let i = 0; i < maxTurns; i++) {
+      res = await a3.processStage3Turn(state, 'user answer about childhood');
+      if (res.completed) break;
+    }
+    return { state, res };
+  }
+  const fail3 = await runStage3Extraction({ extractEvidence: async function () { throw new Error('timeout'); } });
+  const empty3 = await runStage3Extraction({ extractEvidence: async function () { return { memories: [] }; } });
+  const v2Ok = !!(fail3.res && fail3.res.completed) && !!(empty3.res && empty3.res.completed)
+    && fail3.res.onset === empty3.res.onset
+    && fail3.res.onset === engine.rateOnset(fail3.state.childhood.evidence)
+    && fail3.state.childhood.evidence.length === empty3.state.childhood.evidence.length
+    && fail3.state.childhood.probesAsked === empty3.state.childhood.probesAsked
+    && Array.isArray(fail3.state.childhood.extraction_failed)
+    && fail3.state.childhood.extraction_failed.length === engine.CHILDHOOD_PROBES.length;
+  if (!v2Ok) failures++;
+  console.log(`${v2Ok ? 'PASS' : 'FAIL'}: V2 extraction failure -> identical onset (${fail3.res && fail3.res.onset}), no stalled progression | probes=${fail3.state.childhood.probesAsked}/${empty3.state.childhood.probesAsked} markers=${fail3.state.childhood.extraction_failed && fail3.state.childhood.extraction_failed.length}`);
+
   console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILURE(S)'}`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch(e => { console.error('FAIL:', e); process.exit(1); });

@@ -396,6 +396,15 @@ function localizeReport(state, report) {
     var cPrefix = locales.resultUILabel('contradictions', L) || 'شواهدی که الگوی ADHD را به‌خوبی تبیین نمی‌کند';
     r.contradiction_note = cPrefix + ': ' + r.contradictions.list.join(' | ') + '.';
    }
+  // Localize the strong-differential note (v1.1 §3.3), keeping the no-raw-English invariant.
+  if (r.not_better_explained_note) {
+    var strongForNote = (r.differentials && Array.isArray(r.differentials.considerations) ? r.differentials.considerations : [])
+      .filter(function (c) { return c.could_explain_for_symptoms; })
+      .map(function (c) { return locales.localizeDifferentialLabel(c.factor, L) || c.factor; });
+    r.not_better_explained_note = strongForNote.length
+      ? 'عوامل هم‌پوشانی که به علائم شبیه ADHD مرتبط دانسته شده‌اند: ' + strongForNote.join('، ') + '. این عوامل به‌تنهایی ADHD را رد نمی‌کنند و بهتر است در ارزیابی تخصصی بررسی شوند.'
+      : null;
+  }
   // Localize stage2_only message
   if (r.stage2_only) {
     r.stage2_only = locales.resultUILabel('stage2OnlyText', L) || r.stage2_only;
@@ -417,6 +426,7 @@ function localizeReport(state, report) {
   r.summary = [
     r.recommendation || '',
     r.differential_note || '',
+    r.not_better_explained_note || '',
     r.contradiction_note || '',
     sumDisclaimer
   ].filter(function (s) { return s && s.length > 0; }).join(' ').replace(/\s+/g, ' ').trim();
@@ -1093,6 +1103,7 @@ function exportHumanReadable(state, report) {
       push('');
     }
     if (r.differential_note) push('Note: ' + r.differential_note);
+    if (r.not_better_explained_note) push('Note: ' + r.not_better_explained_note);
     if (r.contradiction_note) push('Note: ' + r.contradiction_note);
     if (r.data_quality_note) push('Note: ' + r.data_quality_note);
   }

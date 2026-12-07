@@ -53,13 +53,15 @@ const engine = require(path.join(ROOT, 'model/engine'));
     const s = state.criteria[c.id] && state.criteria[c.id].status;
     if (s) counts[s] = (counts[s] || 0) + 1;
   }
-  const countsOk = counts.supported >= 9 && counts.unsupported === 1 && counts.partially_supported === 1;
-  pass('Stage 2 status counts: supported >= 9, unsupported 1 (INATT_09/Never), partially 1 (INATT_04/Sometimes)', countsOk, `counts=${JSON.stringify(counts)}`);
+  // v1.1 §3.1: single context / counter-evidence no longer downgrade status, so the
+  // one-context item is supported; INATT_09 (Never) stays unsupported; 2 stay uncertain.
+  const countsOk = counts.supported >= 9 && counts.unsupported === 1 && counts.partially_supported === 0;
+  pass('Stage 2 status counts: supported >= 9, unsupported 1 (INATT_09/Never), partially 0 (v1.1 §3.1)', countsOk, `counts=${JSON.stringify(counts)}`);
 
   pass('HYPERR_05 (extraction error) -> uncertain', state.criteria['HYPERR_05'].status === 'uncertain', `status=${state.criteria['HYPERR_05'].status}`);
   pass('HYPERR_09 (no example) -> uncertain', state.criteria['HYPERR_09'].status === 'uncertain', `status=${state.criteria['HYPERR_09'].status}`);
   pass('INATT_09 (Never) -> unsupported', state.criteria['INATT_09'].status === 'unsupported', `status=${state.criteria['INATT_09'].status}`);
-  pass('INATT_04 (Sometimes, thin) -> partially_supported', state.criteria['INATT_04'].status === 'partially_supported', `status=${state.criteria['INATT_04'].status}`);
+  pass('INATT_04 (Often, single context) -> supported (3.1: single context no longer downgrades)', state.criteria['INATT_04'].status === 'supported', `status=${state.criteria['INATT_04'].status}`);
 
   pass('Stage 2 complete -> state.stage === CHILDHOOD', state.stage === 'CHILDHOOD', `stage=${state.stage}`);
 

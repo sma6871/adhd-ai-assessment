@@ -147,7 +147,8 @@ async function runFullPipeline(config) {
   pass('Pipeline: getReport returns null before all stages complete', reportNull, `stage=${s2.stage}`);
 
   // ========================================================================
-  // TEST 3: Strong differential (symptom_mentions) → F = not_supported → not Consistent
+  // TEST 3: Strong differential (symptom_mentions) → F = partially_supported → tier stays Consistent
+  // (v1.1 §3.3 / §9b-F: acknowledging overlap does not rule out ADHD)
   // ========================================================================
   setupFullExtractor({
     stage2Core: 'Often',
@@ -163,15 +164,16 @@ async function runFullPipeline(config) {
 
   let { state: s3 } = await runFullPipeline({});
   const rep3 = s3.report;
-  const strongDiffOk = rep3.dsm5_criteria.F_not_better_explained === 'not_supported'
-    && rep3.consistency.consistent === false
-    && rep3.tier === 'Partially consistent'
+  const strongDiffOk = rep3.dsm5_criteria.F_not_better_explained === 'partially_supported'
+    && rep3.consistency.consistent === true
+    && rep3.tier === 'Consistent'
+    && rep3.not_better_explained_note && rep3.not_better_explained_note.includes('Anxiety')
     && rep3.differential_note && rep3.differential_note.includes('(tied to ADHD-like symptoms)');
-  pass('Pipeline: strong differential (symptom_mentions) → F=not_supported, tier=Partially consistent', strongDiffOk,
+  pass('Pipeline: strong differential (symptom_mentions) → F=partially_supported, tier=Consistent', strongDiffOk,
     `F=${rep3.dsm5_criteria.F_not_better_explained} consistent=${rep3.consistency.consistent} tier=${rep3.tier}`);
 
   // ========================================================================
-  // TEST 4: Contradictions prevent Consistent tier (H7)
+  // TEST 4: Contradictions are recorded but do not block Consistent (v1.1 §3.2 / §8, §9d)
   // ========================================================================
   setupFullExtractor({
     stage2Core: 'Often',
@@ -188,12 +190,11 @@ async function runFullPipeline(config) {
 
   let { state: s4 } = await runFullPipeline({});
   const rep4 = s4.report;
-  const contraOk = rep4.consistency.consistent === false
-    && rep4.consistency.partially_consistent === true
-    && rep4.tier === 'Partially consistent'
+  const contraOk = rep4.consistency.consistent === true
+    && rep4.tier === 'Consistent'
     && rep4.contradictions.count >= 1
     && rep4.contradiction_note && rep4.contradiction_note.includes('strict calendar');
-  pass('Pipeline: contradictions prevent Consistent → Partially consistent', contraOk,
+  pass('Pipeline: contradictions recorded, do not block Consistent', contraOk,
     `consistent=${rep4.consistency.consistent} tier=${rep4.tier} contradictions=${rep4.contradictions.count}`);
 
   // ========================================================================

@@ -29,9 +29,10 @@ function hasExample(r) { return r && r.example && r.example.trim().length > 0; }
 function hasContexts(r) { return r && Array.isArray(r.contexts) && r.contexts.length > 0; }
 function hasConsequence(r) { return r && r.consequence && r.consequence.trim().length > 0; }
 
-// Context-limited when only one setting is cited or counter-evidence notes a limit.
-function isContextLimited(r) {
-  return (!hasContexts(r)) || (r.contexts.length === 1) || (r.counter_evidence && r.counter_evidence.length > 0);
+// v1.1 §3.1: counter-evidence is recorded and may lower confidence, but it never
+// downgrades status; single-context presence is criterion D's job (Stage 4), not A's.
+function hasCounterEvidence(r) {
+  return !!(r && Array.isArray(r.counter_evidence) && r.counter_evidence.length > 0);
 }
 
 // Readiness to assign a status — frequency-aware per §2 (a concrete example is required
@@ -50,7 +51,6 @@ function isReadyForStatus(r) {
 // These are evidence-quality heuristics encoding §4, NOT diagnostic thresholds.
 function deriveStatus(record) {
   const fa = record.core_answer;
-  const ctxLimited = isContextLimited(record);
 
   if (LOW_FREQ.includes(fa)) {
     // Behavior does not occur at a relevant frequency -> unsupported (§4).
@@ -67,17 +67,16 @@ function deriveStatus(record) {
   }
 
   if (POSITIVE_FREQ.includes(fa)) {
-    // Often/Very Often. Needs concrete example + contexts + consequence (§2) to be supported.
+    // Often/Very Often. Needs concrete example + at least one context (§2) to be supported.
     if (!(hasExample(record) && hasContexts(record))) {
       return { status: null, confidence: null, reason: 'awaiting concrete example/context/consequence' };
     }
-    if (ctxLimited) {
-      // Frequent but context-limited or with counter-evidence -> partially supported (§4).
-      return { status: 'partially_supported', confidence: hasConsequence(record) ? 'moderate' : 'weak', reason: 'frequent but context-limited or counter-evidence present' };
-    }
+    // v1.1 §3.1: counter-evidence no longer downgrades status to partially_supported;
+    // it lowers confidence only (strong -> moderate). A single context likewise does
+    // not downgrade status — cross-setting presence is criterion D (Stage 4).
     return {
       status: 'supported',
-      confidence: hasConsequence(record) ? 'strong' : 'moderate',
+      confidence: (hasConsequence(record) && !hasCounterEvidence(record)) ? 'strong' : 'moderate',
       reason: 'frequent behavior with concrete example, context, and consequence',
     };
   }
@@ -204,9 +203,11 @@ function evaluate(state) {
       : 'not_supported', // insufficient | evidence_against -> not_supported
     D_settings: settings >= 2 ? 'supported' : (settings === 1 ? 'partially_supported' : 'not_supported'),
     E_impairment: domains_impaired >= 1 ? 'supported' : 'not_supported',
-    // §9b-F: a STRONG alternative explanation (user reported a factor AND tied it to ADHD-like
-    // symptoms) -> not_supported; otherwise any flagged differential -> partially_supported.
-    F_not_better_explained: stronglyExplanatory > 0 ? 'not_supported' : (differentials > 0 ? 'partially_supported' : 'supported'),
+    // §9b-F (v1.1 §3.3): a factor the user tied to ADHD-like symptoms is
+    // partially_supported, not not_supported — acknowledging overlap does not rule
+    // out ADHD (comorbidity is common). 'not_supported' is reserved for a future
+    // explicit "fully accounts for" signal, which no code path produces yet.
+    F_not_better_explained: (stronglyExplanatory > 0 || differentials > 0) ? 'partially_supported' : 'supported',
   };
 
   // §9c pattern
@@ -218,22 +219,22 @@ function evaluate(state) {
   else if (hyper) pattern = 'hyperactive_impulsive';
 
   // §9d evidence-consistency summary
+  // v1.1 §3.2: contradictions are recorded and lower reported confidence (§8),
+  // but they no longer block the Consistent tier.
   const consistency = {
-    // §9d: Consistent requires zero contradictions (§8: contradictions lower confidence).
+    // §9d: Consistent requires every supported criterion (contradictions lower confidence).
     consistent: symptomatic
       && (onset === 'strong' || onset === 'moderate')
       && settings >= 2
       && domains_impaired >= 1
       && duration === 'met'
-      && dsm.F_not_better_explained !== 'not_supported'
-      && contradictions === 0,
+      && dsm.F_not_better_explained !== 'not_supported',
     partially_consistent: symptomatic && !(
       (onset === 'strong' || onset === 'moderate')
       && settings >= 2
       && domains_impaired >= 1
       && duration === 'met'
       && dsm.F_not_better_explained !== 'not_supported'
-      && contradictions === 0
     ),
     insufficient: !symptomatic || onset === 'evidence_against' || duration === 'not_met',
   };
@@ -271,6 +272,11 @@ function evaluate(state) {
   const differential_note = differentialConsiderations.length
     ? `Alternative explanations noted: ${differentialConsiderations.map(x => `${x.factor}${x.could_explain_for_symptoms ? ' (tied to ADHD-like symptoms)' : ''}`).join(', ')}.`
     : null;
+  // v1.1 §3.3: name the factors the user tied to ADHD-like symptoms. Their presence
+  // does not rule out ADHD; it is context for a professional evaluation.
+  const not_better_explained_note = stronglyExplanatory > 0
+    ? `Overlapping factor(s) the user linked to ADHD-like symptoms: ${diffEvidence.strong.join(', ')}. These may contribute to or overlap with the reported difficulties, but on their own they do not rule out ADHD — comorbidity is common, and a qualified clinician should explore both.`
+    : null;
   const contradiction_note = contradictions_list.length
     ? `Factors that the ADHD pattern does not cleanly explain: ${contradictions_list.join(' | ')}.`
     : null;
@@ -298,12 +304,13 @@ function evaluate(state) {
     contradictions: { count: contradictions, list: contradictions_list },
     // §9f product-readable notes (evidence-summary; NOT clinical inference).
     differential_note,
+    not_better_explained_note,
     contradiction_note,
     per_criterion: perCriterion,
     stage2_only: !onset && settings === 0 && domains_impaired === 0 && differentials === 0
       ? 'Adult-symptom evidence collected. Childhood onset, multiple-settings, impairment, and differential check (Stages 3-5) remain to be completed for a full assessment.'
       : null,
-    summary: `${text} ${differential_note || ''} ${contradiction_note || ''} This is not a medical diagnosis and does not replace an evaluation by a qualified clinician.`.replace(/\s+/g, ' ').trim(),
+    summary: `${text} ${differential_note || ''} ${not_better_explained_note || ''} ${contradiction_note || ''} This is not a medical diagnosis and does not replace an evaluation by a qualified clinician.`.replace(/\s+/g, ' ').trim(),
   };
 }
 
@@ -587,20 +594,18 @@ function differentialDone(state) {
 
 // --- §9a-B / §9b-B: derive ≥6-month duration/persistence from Stage 2 core answers ONLY.
 // Per protocol, the duration evidence source is "Stage 2 core answers (§2)" — the core question
-// is framed over the past ~6 months, so a positive frequency endorsement confirms persistence
-// over the ≥6-month DSM-5 timeframe. This reads ONLY core_answer values; it does not consult
-// adult symptom status, onset, or any other stage's data (no clinical inference beyond §2).
-const POSITIVE_DURATION_FREQ = ['Sometimes', 'Often', 'Very Often'];
-const NEGATIVE_DURATION_FREQ = ['Never', 'Rarely'];
-
+// is framed over the past ~6 months. v1.1 §3.4: 'met' requires at least SYMPTOM_THRESHOLD
+// answers at Often/Very Often, so criterion B carries information instead of always passing on a
+// single 'Sometimes'. 'not_met' stays as-is (all answers Never/Rarely); anything else -> 'uncertain'.
 function deriveDuration(state) {
   const answers = Object.keys(state.criteria || {})
     .map(id => state.criteria[id] && state.criteria[id].core_answer)
     .filter(v => v != null);
   if (answers.length === 0) return 'uncertain';                          // no core answers collected
-  if (answers.some(f => POSITIVE_DURATION_FREQ.includes(f))) return 'met'; // symptom(s) endorsed within the ≥6-month frame
-  if (answers.every(f => NEGATIVE_DURATION_FREQ.includes(f))) return 'not_met'; // all answered behaviors absent within the ≥6-month frame
-  return 'uncertain';                                                     // mixed/uninterpretable (defensive)
+  if (answers.every(f => LOW_FREQ.includes(f))) return 'not_met';       // all answered behaviors absent within the ≥6-month frame
+  const positive = answers.filter(f => POSITIVE_FREQ.includes(f)).length;
+  if (positive >= SYMPTOM_THRESHOLD) return 'met';                       // enough symptoms persisting within the ≥6-month frame
+  return 'uncertain';                                                     // below the persistence threshold (defensive)
 }
 
 module.exports = {
