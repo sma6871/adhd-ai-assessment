@@ -196,6 +196,8 @@
   .secondary:hover { opacity: 0.8; }
   .disclaimer { font-size: 12px; font-weight: 500; color: var(--muted); }
    .source-note { padding: 0 32px 24px; font-size: 10px; line-height: 1.6; font-family: var(--ff-font-label); letter-spacing: 0.05em; color: var(--muted); text-align: center; }
+   /* Running app version, pinned to the bottom of the card. */
+   .app-version { margin-top: auto; padding: 8px 24px 12px; text-align: center; font-size: 10px; line-height: 1.4; font-family: var(--ff-font-label); letter-spacing: 0.06em; color: var(--muted); opacity: 0.55; flex: none; }
    .link-btn { background: none; border: none; color: var(--primary); font-size: 13px; text-decoration: underline; cursor: pointer; font-family: inherit; }
    html[lang="fa"] .link-btn { font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
    .link-btn:hover { opacity: 0.8; }
@@ -213,7 +215,6 @@
 </head>
 <body>
 <div class="device" id="app"></div>
-<div class="app-version" id="app-version"></div>
 
 <script>
 /* ================= copy: single source of truth ================= */
@@ -707,6 +708,7 @@ function sResult() {
 
 <script>
 /* ================= router ================= */
+var APP_VERSION = '';
 function render() {
   var g = t();
   document.documentElement.lang = state.lang;
@@ -724,6 +726,11 @@ function render() {
     case 'results':  html = sResult(); break;
   }
   app.innerHTML = html;
+  // Version line lives at the bottom of the card (not floating).
+  var ver = document.createElement('div');
+  ver.className = 'app-version';
+  ver.textContent = APP_VERSION ? 'v' + APP_VERSION : '';
+  app.appendChild(ver);
 
   if (state.screen === 'question') {
     var cta = document.getElementById('cta');
@@ -836,7 +843,12 @@ app.addEventListener('keydown', function (e) {
 (function () {
   fetch('/api/version', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) { var el = document.getElementById('app-version'); if (el && d && d.version) el.textContent = 'v' + d.version; })
+    .then(function (d) {
+      if (!d || !d.version) return;
+      APP_VERSION = d.version;
+      var el = document.querySelector('#app .app-version');
+      if (el) el.textContent = 'v' + APP_VERSION;
+    })
     .catch(function () {});
 })();
 </script>

@@ -84,6 +84,9 @@ html[dir="rtl"] .badge { margin-inline-end: 0; margin-inline-start: 6px; }
 .input-area button { flex: none; padding: 12px 24px; background: var(--ff-primary); color: var(--ff-on-primary); border: none; border-radius: var(--ff-radius-sm); font-size: 16px; font-weight: 700; line-height: 24px; cursor: pointer; white-space: nowrap; transition: opacity .15s ease; }
 .input-area button:disabled { opacity: .45; cursor: not-allowed; background: var(--ff-outline); color: var(--ff-on-surface-variant); }
 .input-area button:hover:not(:disabled) { opacity: .85; }
+
+/* Running app version: small, grey, bottom of the card. */
+.app-version { padding: 0 24px 10px; text-align: center; font-size: 10px; line-height: 1.4; font-family: var(--ff-font-label); letter-spacing: 0.06em; color: var(--ff-on-surface-variant); opacity: 0.55; flex: none; }
 .input-hint { padding: 0 24px 6px; font-size: 11px; color: var(--ff-on-surface-variant); font-family: var(--ff-font-label); letter-spacing: .05em; }
 /* Persistent crisis footer: low visual weight, same tokens as other quiet footers. */
 .crisis-line { margin: 6px 24px 0; font-size: 11px; line-height: 1.6; color: var(--ff-on-surface-variant); font-family: var(--ff-font-label); text-align: center; }
@@ -462,13 +465,13 @@ html[dir="rtl"] .resume-actions { flex-direction: row-reverse; justify-content: 
   <div id="progress-slot"></div>
   <div id="messages"></div>
   <div id="input-slot"></div>
+  <div class="app-version" id="app-version"></div>
 </div>
 <div id="processing-overlay" hidden>
   <div class="proc-spinner"></div>
   <div class="proc-title" id="proc-title"></div>
   <div class="proc-subtitle" id="proc-subtitle"></div>
 </div>
-<div class="app-version" id="app-version"></div>
 <script src="/stage2-language.js"></script>
 <script>
 /* ================= state ================= */
