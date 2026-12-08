@@ -12,6 +12,11 @@ const crypto = require('crypto');
 const assessment = require('./model/assessment');
 const { getProgress, STORAGE_DIR, isValidSessionId } = assessment;
 
+const PKG = (function () {
+  try { return require('./package.json'); } catch (e) { return {}; }
+})();
+const APP_VERSION = PKG.version || 'unknown';
+
 const PORT = process.env.PORT || 3000;
 if (!fs.existsSync(STORAGE_DIR)) fs.mkdirSync(STORAGE_DIR, { recursive: true });
 
@@ -286,7 +291,12 @@ const server = http.createServer(async (req, res) => {
 
   // --- Health check (for Docker HEALTHCHECK / load balancer probes) ---
   if (p === '/health') {
-    return sendJson(res, 200, { status: 'ok', uptime: process.uptime() });
+    return sendJson(res, 200, { status: 'ok', uptime: process.uptime(), version: APP_VERSION });
+  }
+
+  // --- App version (shown in the UI so the running release is identifiable) ---
+  if (p === '/api/version') {
+    return sendJson(res, 200, { name: PKG.name || 'adhd-assessment', version: APP_VERSION });
   }
 
   // --- Static routes ---

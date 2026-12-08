@@ -468,6 +468,7 @@ html[dir="rtl"] .resume-actions { flex-direction: row-reverse; justify-content: 
   <div class="proc-title" id="proc-title"></div>
   <div class="proc-subtitle" id="proc-subtitle"></div>
 </div>
+<div class="app-version" id="app-version"></div>
 <script src="/stage2-language.js"></script>
 <script>
 /* ================= state ================= */
@@ -1427,6 +1428,11 @@ function onKeyDown(e) {
 }
 
 function init() {
+  // Show the running app version (release visibility).
+  fetch('/api/version', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { var el = byId('app-version'); if (el && d && d.version) el.textContent = 'v' + d.version; })
+    .catch(function () {});
   // Stage 2 requires a session that was created on Stage 1 (where the language was
   // locked). No session → no locked language → send the user to Stage 1.
   const sessId = localStorage.getItem(STORAGE_SESSION);

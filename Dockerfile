@@ -5,6 +5,7 @@ RUN addgroup -S -g 1880 appuser && adduser -S -u 1880 -G appuser appuser
 WORKDIR /app
 
 COPY server.js .
+COPY package.json .
 COPY stage2.html stage2-language.js design-tokens.css index.html ./
 COPY model/ ./model/
 COPY interviewer/ ./interviewer/

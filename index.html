@@ -213,6 +213,7 @@
 </head>
 <body>
 <div class="device" id="app"></div>
+<div class="app-version" id="app-version"></div>
 
 <script>
 /* ================= copy: single source of truth ================= */
@@ -829,6 +830,15 @@ app.addEventListener('keydown', function (e) {
 });
 
 (async function () { await checkResume(); applyLang(); render(); })();
+</script>
+<script>
+/* Show the running app version so a deployed build is identifiable. */
+(function () {
+  fetch('/api/version', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { var el = document.getElementById('app-version'); if (el && d && d.version) el.textContent = 'v' + d.version; })
+    .catch(function () {});
+})();
 </script>
 </body>
 </html>
