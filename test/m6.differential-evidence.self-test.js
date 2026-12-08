@@ -113,20 +113,20 @@ function buildFullState(opts) {
   // PART 2: §9b-F strongly-vs-partial (the stronglyExplanatory branch)
   // ========================================================================
 
-  // 6. strong alternative (symptom_mentions) -> F = not_supported
+  // 6. strong alternative (symptom_mentions) -> F = partially_supported (v1.1 §3.3)
   st = buildFullState({
     stage2: { inattSupported: 5, core_answer: 'Often' },
     onset: 'strong', settings: ['work', 'home'], domains: ['Work', 'Relationships'], duration: 'met',
     factors: [{ factor: 'anxiety', reported: true, symptom_mentions: ['anxiety makes it hard to focus'] }],
   });
   let rep = engine.evaluate(st);
-  ok = rep.dsm5_criteria.F_not_better_explained === 'not_supported';
-  pass('evaluate: strong alternative -> F = not_supported', ok, `F=${rep.dsm5_criteria.F_not_better_explained}`);
+  ok = rep.dsm5_criteria.F_not_better_explained === 'partially_supported';
+  pass('evaluate: strong alternative -> F = partially_supported', ok, `F=${rep.dsm5_criteria.F_not_better_explained}`);
 
-  // 7. strong alternative -> consistency.consistent = false, tier = 'Partially consistent'
-  ok = rep.consistency.consistent === false && rep.consistency.insufficient === false
-    && rep.tier === 'Partially consistent';
-  pass('evaluate: strong alternative -> not consistent, tier=Partially consistent', ok, `consistent=${rep.consistency.consistent} tier=${rep.tier}`);
+  // 7. strong alternative -> still consistent, tier = 'Consistent' (v1.1 §3.3: overlap does not rule out)
+  ok = rep.consistency.consistent === true && rep.consistency.insufficient === false
+    && rep.tier === 'Consistent';
+  pass('evaluate: strong alternative -> still consistent, tier=Consistent', ok, `consistent=${rep.consistency.consistent} tier=${rep.tier}`);
 
   // 8. no strong, but flagged differentials -> F = partially_supported (existing M5 behavior)
   st = buildFullState({
@@ -281,26 +281,28 @@ function buildFullState(opts) {
     && st5.differentials_flagged.includes('Anxiety') && st5.differentials_flagged.includes('Sleep problems');
   pass('Stage 5 integration: flagDifferentialEvidence wired, strong list populated', ok, JSON.stringify(ev5));
 
-  // 21. evaluate() after full Stage 5 finalization uses pre-computed evidence -> F = not_supported
+  // 21. evaluate() after full Stage 5 finalization uses pre-computed evidence -> F = partially_supported
+  // (v1.1 §3.3)
   const rep5 = engine.evaluate(st5);
-  ok = rep5.dsm5_criteria.F_not_better_explained === 'not_supported'
+  ok = rep5.dsm5_criteria.F_not_better_explained === 'partially_supported'
+    && rep5.not_better_explained_note && rep5.not_better_explained_note.includes('Anxiety')
     && rep5.differential_note && rep5.differential_note.includes('Anxiety') && rep5.differential_note.includes('(tied to ADHD-like symptoms)');
-  pass('evaluate after Stage5: strong -> F = not_supported + differential_note', ok, `F=${rep5.dsm5_criteria.F_not_better_explained} note=${JSON.stringify(rep5.differential_note)}`);
+  pass('evaluate after Stage5: strong -> F = partially_supported + differential_note', ok, `F=${rep5.dsm5_criteria.F_not_better_explained} note=${JSON.stringify(rep5.differential_note)}`);
 
   // ========================================================================
   // PART 6: H7 — Contradiction handling (§9d: >=1 contradiction prevents Consistent tier)
   // ========================================================================
 
-  // 22. contradiction prevents "Consistent" tier -> moves to "Partially consistent"
+  // 22. contradictions are recorded but do not block "Consistent" (v1.1 §3.2 / §8, §9d)
   st = buildFullState({
     stage2: { inattSupported: 7 }, onset: 'strong', settings: ['work', 'home'],
     domains: ['Work', 'Relationships'], duration: 'met', factors: [],
     counterEvidence: { criterion: 'INATT_09', items: ['I keep a strict calendar and rarely forget things'] },
   });
   rep = engine.evaluate(st);
-  ok = rep.consistency.consistent === false && rep.consistency.partially_consistent === true
-    && rep.tier === 'Partially consistent' && rep.contradictions.count === 1;
-  pass('H7: contradiction prevents Consistent -> Partially consistent', ok, `consistent=${rep.consistency.consistent} tier=${rep.tier} contradictions=${rep.contradictions.count}`);
+  ok = rep.consistency.consistent === true && rep.consistency.partially_consistent === false
+    && rep.tier === 'Consistent' && rep.contradictions.count === 1;
+  pass('H7: contradiction recorded, does not block Consistent (v1.1 §3.2)', ok, `consistent=${rep.consistency.consistent} tier=${rep.tier} contradictions=${rep.contradictions.count}`);
 
   // 23. no contradictions -> Consistent tier (all other criteria met)
   st = buildFullState({

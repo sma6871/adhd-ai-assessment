@@ -8,6 +8,7 @@
 
 const { CRITERIA, INATTENTIVE, HYPERACTIVE, SYMPTOM_THRESHOLD, ONSET_AGE } = require('./criteria');
 const { EVIDENCE_STATUSES, ONSET_RATINGS, blankEvidenceRecord } = require('./schema');
+const locales = require('./locales');
 
 const MAX_FOLLOWUPS = 3;           // §3: max 3 follow-up questions per criterion after the core question
 const MAX_TURNS_PER_CRITERION = 5; // hard safety cap (core + up to 3 follow-ups + 1 buffer): guarantees the
@@ -28,9 +29,10 @@ function hasExample(r) { return r && r.example && r.example.trim().length > 0; }
 function hasContexts(r) { return r && Array.isArray(r.contexts) && r.contexts.length > 0; }
 function hasConsequence(r) { return r && r.consequence && r.consequence.trim().length > 0; }
 
-// Context-limited when only one setting is cited or counter-evidence notes a limit.
-function isContextLimited(r) {
-  return (!hasContexts(r)) || (r.contexts.length === 1) || (r.counter_evidence && r.counter_evidence.length > 0);
+// v1.1 §3.1: counter-evidence is recorded and may lower confidence, but it never
+// downgrades status; single-context presence is criterion D's job (Stage 4), not A's.
+function hasCounterEvidence(r) {
+  return !!(r && Array.isArray(r.counter_evidence) && r.counter_evidence.length > 0);
 }
 
 // Readiness to assign a status — frequency-aware per §2 (a concrete example is required
@@ -49,7 +51,6 @@ function isReadyForStatus(r) {
 // These are evidence-quality heuristics encoding §4, NOT diagnostic thresholds.
 function deriveStatus(record) {
   const fa = record.core_answer;
-  const ctxLimited = isContextLimited(record);
 
   if (LOW_FREQ.includes(fa)) {
     // Behavior does not occur at a relevant frequency -> unsupported (§4).
@@ -66,17 +67,16 @@ function deriveStatus(record) {
   }
 
   if (POSITIVE_FREQ.includes(fa)) {
-    // Often/Very Often. Needs concrete example + contexts + consequence (§2) to be supported.
+    // Often/Very Often. Needs concrete example + at least one context (§2) to be supported.
     if (!(hasExample(record) && hasContexts(record))) {
       return { status: null, confidence: null, reason: 'awaiting concrete example/context/consequence' };
     }
-    if (ctxLimited) {
-      // Frequent but context-limited or with counter-evidence -> partially supported (§4).
-      return { status: 'partially_supported', confidence: hasConsequence(record) ? 'moderate' : 'weak', reason: 'frequent but context-limited or counter-evidence present' };
-    }
+    // v1.1 §3.1: counter-evidence no longer downgrades status to partially_supported;
+    // it lowers confidence only (strong -> moderate). A single context likewise does
+    // not downgrade status — cross-setting presence is criterion D (Stage 4).
     return {
       status: 'supported',
-      confidence: hasConsequence(record) ? 'strong' : 'moderate',
+      confidence: (hasConsequence(record) && !hasCounterEvidence(record)) ? 'strong' : 'moderate',
       reason: 'frequent behavior with concrete example, context, and consequence',
     };
   }
@@ -146,16 +146,6 @@ function hasMoreCriteria(state) {
 
 // --- §9: deterministic final evaluation (no LLM) ---
 
-function countSupported(domainIds) {
-  // domainIds: array of criterion ids
-  let n = 0;
-  for (const id of domainIds) {
-    const r = this.criteria[id];
-    if (r && r.status === 'supported') n++;
-  }
-  return n;
-}
-
 function evaluate(state) {
   const inattIds = INATTENTIVE.map(c => c.id);
   const hyperIds = HYPERACTIVE.map(c => c.id);
@@ -213,9 +203,11 @@ function evaluate(state) {
       : 'not_supported', // insufficient | evidence_against -> not_supported
     D_settings: settings >= 2 ? 'supported' : (settings === 1 ? 'partially_supported' : 'not_supported'),
     E_impairment: domains_impaired >= 1 ? 'supported' : 'not_supported',
-    // §9b-F: a STRONG alternative explanation (user reported a factor AND tied it to ADHD-like
-    // symptoms) -> not_supported; otherwise any flagged differential -> partially_supported.
-    F_not_better_explained: stronglyExplanatory > 0 ? 'not_supported' : (differentials > 0 ? 'partially_supported' : 'supported'),
+    // §9b-F (v1.1 §3.3): a factor the user tied to ADHD-like symptoms is
+    // partially_supported, not not_supported — acknowledging overlap does not rule
+    // out ADHD (comorbidity is common). 'not_supported' is reserved for a future
+    // explicit "fully accounts for" signal, which no code path produces yet.
+    F_not_better_explained: (stronglyExplanatory > 0 || differentials > 0) ? 'partially_supported' : 'supported',
   };
 
   // §9c pattern
@@ -227,22 +219,22 @@ function evaluate(state) {
   else if (hyper) pattern = 'hyperactive_impulsive';
 
   // §9d evidence-consistency summary
+  // v1.1 §3.2: contradictions are recorded and lower reported confidence (§8),
+  // but they no longer block the Consistent tier.
   const consistency = {
-    // §9d: Consistent requires zero contradictions (§8: contradictions lower confidence).
+    // §9d: Consistent requires every supported criterion (contradictions lower confidence).
     consistent: symptomatic
       && (onset === 'strong' || onset === 'moderate')
       && settings >= 2
       && domains_impaired >= 1
       && duration === 'met'
-      && dsm.F_not_better_explained !== 'not_supported'
-      && contradictions === 0,
+      && dsm.F_not_better_explained !== 'not_supported',
     partially_consistent: symptomatic && !(
       (onset === 'strong' || onset === 'moderate')
       && settings >= 2
       && domains_impaired >= 1
       && duration === 'met'
       && dsm.F_not_better_explained !== 'not_supported'
-      && contradictions === 0
     ),
     insufficient: !symptomatic || onset === 'evidence_against' || duration === 'not_met',
   };
@@ -280,6 +272,11 @@ function evaluate(state) {
   const differential_note = differentialConsiderations.length
     ? `Alternative explanations noted: ${differentialConsiderations.map(x => `${x.factor}${x.could_explain_for_symptoms ? ' (tied to ADHD-like symptoms)' : ''}`).join(', ')}.`
     : null;
+  // v1.1 §3.3: name the factors the user tied to ADHD-like symptoms. Their presence
+  // does not rule out ADHD; it is context for a professional evaluation.
+  const not_better_explained_note = stronglyExplanatory > 0
+    ? `Overlapping factor(s) the user linked to ADHD-like symptoms: ${diffEvidence.strong.join(', ')}. These may contribute to or overlap with the reported difficulties, but on their own they do not rule out ADHD — comorbidity is common, and a qualified clinician should explore both.`
+    : null;
   const contradiction_note = contradictions_list.length
     ? `Factors that the ADHD pattern does not cleanly explain: ${contradictions_list.join(' | ')}.`
     : null;
@@ -303,45 +300,61 @@ function evaluate(state) {
     duration_persistence: { rating: duration, requirement: '>=6 months (DSM-5)' },
     settings: { count: settings, multiple_settings, requirement: '>=2 (DSM-5)' },
     impairment: { domains: domains_impaired, count: domains_impaired },
-    differentials: { flagged: differentials, list: state.differentials_flagged || [] },
+    differentials: { flagged: differentials, list: state.differentials_flagged || [], considerations: diffEvidence.considerations },
     contradictions: { count: contradictions, list: contradictions_list },
     // §9f product-readable notes (evidence-summary; NOT clinical inference).
     differential_note,
+    not_better_explained_note,
     contradiction_note,
     per_criterion: perCriterion,
     stage2_only: !onset && settings === 0 && domains_impaired === 0 && differentials === 0
       ? 'Adult-symptom evidence collected. Childhood onset, multiple-settings, impairment, and differential check (Stages 3-5) remain to be completed for a full assessment.'
       : null,
-    summary: `${text} ${differential_note || ''} ${contradiction_note || ''} This is not a medical diagnosis and does not replace an evaluation by a qualified clinician.`.replace(/\s+/g, ' ').trim(),
+    summary: `${text} ${differential_note || ''} ${not_better_explained_note || ''} ${contradiction_note || ''} This is not a medical diagnosis and does not replace an evaluation by a qualified clinician.`.replace(/\s+/g, ' ').trim(),
   };
 }
 
 // Determine the next follow-up question *kind* to ask, cycling deterministically.
 // Capped by MAX_FOLLOWUPS (engineMove enforces the cap).
-function pickFollowupKind(followupsAsked) {
+function pickFollowupKind(recordOrCount) {
+  // Prefer the smallest missing evidence slot. This avoids asking for context or
+  // consequence again when the user's previous answer already supplied it.
+  if (recordOrCount && typeof recordOrCount === 'object') {
+    const record = recordOrCount;
+    if (!hasExample(record)) return 'example';
+    if (!hasContexts(record)) return 'context';
+    if (!hasConsequence(record)) return 'consequence';
+    return 'clarify';
+  }
+  // Backward-compatible deterministic fallback for callers/tests that pass a count.
+  const followupsAsked = Number(recordOrCount) || 0;
   const order = ['example', 'context', 'consequence'];
   return order[(followupsAsked % order.length)] || 'example';
 }
 
 // Deterministic core question text (no LLM — the engine asks the core question).
-function formatCoreQuestion(criterion) {
-  return `${criterion.question}\n\nOver the past 6 months, how often does this happen?\n` +
-    'Never — Rarely — Sometimes — Often — Very Often';
+// Localized per state.lang; clinical content is identical across languages
+// (the same 18 DSM-5 behaviors), only the wording is rendered in the selected language.
+function formatCoreQuestion(criterion, lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  const q = language === 'fa' ? (locales.criterionQuestion(criterion.id, lang) || criterion.question) : criterion.question;
+  const pre = language === 'fa' ? locales.freqPromptText(lang) : 'Over the past 6 months, how often does this happen?';
+  const opts = language === 'fa' ? locales.frequency(lang) : ['Never', 'Rarely', 'Sometimes', 'Often', 'Very Often'];
+  return `${q}\n\n${pre}\n${opts.join(' — ')}`;
 }
 
 // Deterministic follow-up prompts (no LLM — the engine asks follow-ups).
-function followupPrompt(criterion, kind) {
+// Warm, conversation-aware phrasing; selection (example/context/consequence) stays
+// the deterministic cycle from pickFollowupKind(). Language rendered per state.lang.
+function followupPrompt(criterion, kind, lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  if (language === 'fa') return locales.followupText(kind, lang) || locales.followupText(kind, 'en') || `Can you say a bit more about ${criterion.id}?`;
   switch (kind) {
-    case 'example':
-      return `You indicated this happens with some frequency. Can you describe one concrete recent situation where this happened — what was going on, what did you do, and what happened as a result?`;
-    case 'context':
-      return `Where does this tend to happen — at work, at home, in social situations, or elsewhere?`;
-    case 'consequence':
-      return `What does this cost you or get in the way of when it happens?`;
-    case 'clarify':
-      return `To be sure I'm tracking: is this different from just feeling bored or tired, or from something that happens to everyone occasionally?`;
-    default:
-      return `Can you say a bit more about that for this item?`;
+    case 'example': return `You indicated this happens with some frequency. Can you describe one concrete recent situation where this happened — what was going on, what did you do, and what happened as a result?`;
+    case 'context': return `Where does this tend to happen — at work, at home, in social situations, or elsewhere?`;
+    case 'consequence': return `What does this cost you or get in the way of when it happens?`;
+    case 'clarify': return `To be sure I'm tracking: is this different from just feeling bored or tired, or from something that happens to everyone occasionally?`;
+    default: return `Can you say a bit more about that for this item?`;
   }
 }
 
@@ -389,13 +402,16 @@ const CHILDHOOD_PROBES = [
   { id: 'parent_obs', prompt: 'Do you recall any parent/guardian observations from before age 12 about your attention, energy, or self-control — as they were described then?' },
 ];
 
-// Deterministic, engine-asked childhood prompt text (no LLM).
-function formatChildhoodQuestion(probe) {
-  return `${probe.prompt}\n\nIf you recall anything, describe it as specifically as you can (what you remember, roughly what age, and where it came from — e.g., a report card, a teacher, a parent, or your own memory).`;
+// Deterministic, engine-asked childhood prompt text (no LLM). Localized per state.lang.
+function formatChildhoodQuestion(probe, lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  const p = language === 'fa' ? (locales.childhoodQuestionText(probe.id, lang) || probe.prompt) : probe.prompt;
+  const s = language === 'fa' ? locales.childhoodSuffixText(lang) : 'If you recall anything, describe it as specifically as you can (what you remember, roughly what age, and where it came from — e.g., a report card, a teacher, a parent, or your own memory).';
+  return `${p}\n\n${s}`;
 }
 
-function childhoodQuestion(probe) {
-  return formatChildhoodQuestion(probe);
+function childhoodQuestion(probe, lang) {
+  return formatChildhoodQuestion(probe, lang);
 }
 
 // Rate childhood-onset evidence quality per CLINICAL_ADHD_PROTOCOL.md §5.
@@ -450,14 +466,20 @@ const IMPAIRMENT_DOMAINS = [
   'Daily routines', 'Emotional consequences',
 ];
 
-// Deterministic prompts the engine asks (no LLM question-writing). Per §6 these collect
-// CONCRETE examples + concrete grounding for settings — not bare assertions.
-function formatImpairmentQuestion() {
+// Deterministic prompts the engine asks (no LLM question-writing). Localized per state.lang. Per §6.
+function formatImpairmentQuestion(lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  if (language === 'fa') return locales.impairmentQuestionText('domains', lang) ||
+    'Think back over the past 6 months. In which areas of life are attention, focus, organization, or energy difficulties costly if someone were watching closely? For each area you mention, give ONE specific recent example and name the area (e.g., work, relationships, finances, daily routines, organization, driving, school, household, time management, emotional impact).';
   return 'Think back over the past 6 months. In which areas of life are attention, focus, organization, or energy difficulties costly if someone were watching closely? For each area you mention, give ONE specific recent example and name the area (e.g., work, relationships, finances, daily routines, organization, driving, school, household, time management, emotional impact).';
 }
-function formatSettingsQuestion() {
+function formatSettingsQuestion(lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  if (language === 'fa') return locales.impairmentQuestionText('settings', lang) ||
+    'Where do you regularly experience these difficulties? Name AT LEAST TWO specific settings (e.g., work, home, social, school) and give one brief, concrete example of how it shows up in each.';
   return 'Where do you regularly experience these difficulties? Name AT LEAST TWO specific settings (e.g., work, home, social, school) and give one brief, concrete example of how it shows up in each.';
 }
+
 
 // Dedup by normalized key, keeping first occurrence.
 function dedupByKey(items, keyFn) {
@@ -514,9 +536,12 @@ const DIFFERENTIAL_FACTORS = [
   { id: 'medical', label: 'Medical / physical', probe: 'Do you have or suspect any medical/physical condition (e.g., thyroid issues, sleep apnea, chronic pain) or take medications that affect attention? If so, does it relate to your focus/energy?' },
 ];
 
-// Deterministic, engine-asked differential prompt (no LLM question-writing).
-function formatDifferentialQuestion(factor) {
-  return `${factor.probe}\n\nAnswer yes/no and, if applicable, briefly note how (if at all) it may relate to the attention/energy/focus difficulties described earlier. This is a flagging screen only — it is not a diagnosis.`;
+// Deterministic, engine-asked differential prompt (no LLM question-writing). Localized per state.lang.
+function formatDifferentialQuestion(factor, lang) {
+  const language = lang === 'fa' ? 'fa' : 'en';
+  const p = language === 'fa' ? (locales.differentialQuestion(factor.id, lang) || factor.probe) : factor.probe;
+  const s = language === 'fa' ? locales.differentialSuffixText(lang) : 'Answer yes/no and, if applicable, briefly note how (if at all) it may relate to the attention/energy/focus difficulties described earlier. This is a flagging screen only — it is not a diagnosis.';
+  return `${p}\n\n${s}`;
 }
 
 // Flag differentials deterministically per §7: a factor is flagged when the user REPORTED it
@@ -569,20 +594,18 @@ function differentialDone(state) {
 
 // --- §9a-B / §9b-B: derive ≥6-month duration/persistence from Stage 2 core answers ONLY.
 // Per protocol, the duration evidence source is "Stage 2 core answers (§2)" — the core question
-// is framed over the past ~6 months, so a positive frequency endorsement confirms persistence
-// over the ≥6-month DSM-5 timeframe. This reads ONLY core_answer values; it does not consult
-// adult symptom status, onset, or any other stage's data (no clinical inference beyond §2).
-const POSITIVE_DURATION_FREQ = ['Sometimes', 'Often', 'Very Often'];
-const NEGATIVE_DURATION_FREQ = ['Never', 'Rarely'];
-
+// is framed over the past ~6 months. v1.1 §3.4: 'met' requires at least SYMPTOM_THRESHOLD
+// answers at Often/Very Often, so criterion B carries information instead of always passing on a
+// single 'Sometimes'. 'not_met' stays as-is (all answers Never/Rarely); anything else -> 'uncertain'.
 function deriveDuration(state) {
   const answers = Object.keys(state.criteria || {})
     .map(id => state.criteria[id] && state.criteria[id].core_answer)
     .filter(v => v != null);
   if (answers.length === 0) return 'uncertain';                          // no core answers collected
-  if (answers.some(f => POSITIVE_DURATION_FREQ.includes(f))) return 'met'; // symptom(s) endorsed within the ≥6-month frame
-  if (answers.every(f => NEGATIVE_DURATION_FREQ.includes(f))) return 'not_met'; // all answered behaviors absent within the ≥6-month frame
-  return 'uncertain';                                                     // mixed/uninterpretable (defensive)
+  if (answers.every(f => LOW_FREQ.includes(f))) return 'not_met';       // all answered behaviors absent within the ≥6-month frame
+  const positive = answers.filter(f => POSITIVE_FREQ.includes(f)).length;
+  if (positive >= SYMPTOM_THRESHOLD) return 'met';                       // enough symptoms persisting within the ≥6-month frame
+  return 'uncertain';                                                     // below the persistence threshold (defensive)
 }
 
 module.exports = {

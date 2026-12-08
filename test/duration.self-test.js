@@ -39,7 +39,7 @@ const NEG = ['Never', 'Rarely'];
     ['all Never -> not_met', stateWith(assessment.CRITERIA.map(() => 'Never')), 'not_met'],
     ['all Rarely -> not_met', stateWith(assessment.CRITERIA.map(() => 'Rarely')), 'not_met'],
     ['mixed Sometimes/Often + some Never -> met', stateWith(assessment.CRITERIA.map((_, k) => k % 2 ? 'Often' : 'Never')), 'met'],
-    ['one Often, rest Never -> met', (() => { const a = stateWith(assessment.CRITERIA.map(() => 'Never')); a.criteria['INATT_01'].core_answer = 'Often'; return a; })(), 'met'],
+    ['one Often, rest Never -> uncertain (v1.1 §3.4: needs >= SYMPTOM_THRESHOLD at Often)', (() => { const a = stateWith(assessment.CRITERIA.map(() => 'Never')); a.criteria['INATT_01'].core_answer = 'Often'; return a; })(), 'uncertain'],
     ['no core answers (all null) -> uncertain', stateWith(assessment.CRITERIA.map(() => null)), 'uncertain'],
   ];
   for (const [label, st, exp] of unit) {
@@ -57,7 +57,7 @@ const NEG = ['Never', 'Rarely'];
   const sOnly = stateWith(assessment.CRITERIA.map((_, k) => k < 2 ? 'Often' : 'Never'));
   sOnly.criteria['INATT_01'].status = 'unsupported';
   sOnly.criteria['INATT_02'].status = 'unsupported';
-  const nonInf = engine.deriveDuration(sSupp) === engine.deriveDuration(sOnly) && engine.deriveDuration(sOnly) === 'met';
+  const nonInf = engine.deriveDuration(sSupp) === engine.deriveDuration(sOnly) && engine.deriveDuration(sOnly) === 'uncertain'; // v1.1 §3.4: 2x Often < threshold
   if (!nonInf) failures++;
   console.log(`${nonInf ? 'PASS' : 'FAIL'}: non-inference deriveDuration reads core_answer only (not status) -> ${engine.deriveDuration(sSupp)} / ${engine.deriveDuration(sOnly)}`);
 
@@ -94,32 +94,32 @@ const NEG = ['Never', 'Rarely'];
    if (!okIntMet) failures++;
    console.log(`${okIntMet ? 'PASS' : 'FAIL'}: integration Stage2 mixed-extract -> duration=${intMet} (expected met)`);
 
-   async function drainExplicit(allCore) {
-     require.cache[extractorPath].exports = {
-       extractEvidence: async function ({ criterion }) {
-         const id = criterion.id;
-         if (id === 'HYPERR_05') throw new Error('err');
-         return { core_answer: allCore, example: 'x', contexts: ['work', 'home'], consequence: 'y', counter_evidence: [], uncertainty: null };
-       },
-     };
-     delete require.cache[require.resolve(path.join(ROOT, 'model/assessment'))];
-     const a3 = require(path.join(ROOT, 'model/assessment'));
-     const state = a3.createStage2Assessment('int2');
-     a3.begin(state);
-     for (let t = 0; t < 200; t++) {
-       const res = await a3.processTurn(state, 'Often, for example...');
-       if (res.completed) break;
-     }
-     return state.duration;
-   }
+    async function drainExplicit(allCore) {
+      require.cache[extractorPath].exports = {
+        extractEvidence: async function ({ criterion }) {
+          const id = criterion.id;
+          if (id === 'HYPERR_05') throw new Error('err');
+          return { core_answer: allCore, example: 'x', contexts: ['work', 'home'], consequence: 'y', counter_evidence: [], uncertainty: null };
+        },
+      };
+      delete require.cache[require.resolve(path.join(ROOT, 'model/assessment'))];
+      const a3 = require(path.join(ROOT, 'model/assessment'));
+      const state = a3.createStage2Assessment('int2');
+      a3.begin(state);
+      for (let t = 0; t < 200; t++) {
+        const res = await a3.processTurn(state, allCore + ', for example when...');
+        if (res.completed) break;
+      }
+      return state.duration;
+    }
    const intAllNever = await drainExplicit('Never');
    const intAllSometimes = await drainExplicit('Sometimes');
    const okNotMet = intAllNever === 'not_met';
-   const okAllMet = intAllSometimes === 'met';
+   const okAllMet = intAllSometimes === 'uncertain';  // v1.1 §3.4: Sometimes alone no longer meets duration
    if (!okNotMet) failures++;
    if (!okAllMet) failures++;
    console.log(`${okNotMet ? 'PASS' : 'FAIL'}: integration all-Never -> duration=${intAllNever} (expected not_met)`);
-   console.log(`${okAllMet ? 'PASS' : 'FAIL'}: integration all-Sometimes -> duration=${intAllSometimes} (expected met)`);
+   console.log(`${okAllMet ? 'PASS' : 'FAIL'}: integration all-Sometimes -> duration=${intAllSometimes} (expected uncertain)`);
 
   console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILURE(S)'}`);
   process.exit(failures === 0 ? 0 : 1);

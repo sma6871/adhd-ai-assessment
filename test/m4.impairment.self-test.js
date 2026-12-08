@@ -138,6 +138,36 @@ async function run4(domainsResult, settingsResult) {
     && full.duration === 'met',
     `stage=${full.stage} onset=${full.onset} domains=${full.domains_impaired.length} settings=${full.settings.length} D=${rep.dsm5_criteria.D_settings} E=${rep.dsm5_criteria.E_impairment}`);
 
+  // --- V2: extraction failure must not change the impairment assessment or stall progression.
+  // An always-failing extractor merges nothing; each probe is re-asked once, then marked
+  // extraction_failed and the stage advances. Compare with a no-failure run that captures nothing.
+  async function runStage4Extraction(extractEvidence) {
+    require.cache[extractorPath].exports = { extractEvidence: extractEvidence };
+    delete require.cache[require.resolve(path.join(ROOT, 'model/assessment'))];
+    const a4 = require(path.join(ROOT, 'model/assessment'));
+    const state = a4.createStage2Assessment('m4-extraction');
+    a4.beginStage4(state);
+    let res;
+    for (let i = 0; i < 20; i++) {
+      res = await a4.processStage4Turn(state, 'user answer about impairment');
+      if (res.completed) break;
+    }
+    return { state, res };
+  }
+  const fail4 = await runStage4Extraction(async function () { throw new Error('timeout'); });
+  const empty4 = await runStage4Extraction(async function () { return { domains_impaired: [], settings: [], uncertainty: null }; });
+  const failAssessment = engine.assessImpairment(fail4.state.impairment);
+  const emptyAssessment = engine.assessImpairment(empty4.state.impairment);
+  const v2Ok = !!(fail4.res && fail4.res.completed) && !!(empty4.res && empty4.res.completed)
+    && JSON.stringify(failAssessment) === JSON.stringify(emptyAssessment)
+    && fail4.state.impairment.probesAsked === empty4.state.impairment.probesAsked
+    && fail4.state.domains_impaired.length === empty4.state.domains_impaired.length
+    && fail4.state.settings.length === empty4.state.settings.length
+    && Array.isArray(fail4.state.impairment.extraction_failed)
+    && fail4.state.impairment.extraction_failed.length === 2;
+  pass('V2 extraction failure -> identical impairment assessment, no stalled progression', v2Ok,
+    `fail=${JSON.stringify(failAssessment)} empty=${JSON.stringify(emptyAssessment)} probes=${fail4.state.impairment.probesAsked}/${empty4.state.impairment.probesAsked} markers=${fail4.state.impairment.extraction_failed}`);
+
   console.log(`\n${failures === 0 ? 'ALL PASS' : failures + ' FAILURE(S)'}`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch(e => { console.error('FAIL:', e); process.exit(1); });

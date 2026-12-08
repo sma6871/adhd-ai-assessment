@@ -4,30 +4,40 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ADHD Self-Screening</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="stylesheet" href="/design-tokens.css">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
-    --bg: #FBFBFB;
-    --text: #1A1A1A;
-    --heading: #171717;
-    --body: #737373;
-    --muted: #A3A3A3;
-    --border: #E5E5E5;
-    --line: #F5F5F5;
-    --white: #FFFFFF;
+    --bg: var(--ff-surface, #f8f9ff);
+    --text: var(--ff-on-surface, #0b1c30);
+    --heading: var(--ff-heading, var(--ff-on-surface));
+    --body: var(--ff-on-surface-variant, #45464d);
+    --muted: var(--ff-muted, var(--ff-on-surface-variant));
+    --border: var(--ff-outline-variant, #c6c6cd);
+    --line: var(--ff-outline-variant, #c6c6cd);
+    --white: var(--ff-surface-container-lowest, #ffffff);
+    --accent: var(--ff-secondary, #006a61);
+    --primary: var(--ff-primary, #000000);
+    --on-primary: var(--ff-on-primary, #ffffff);
+    --secondary: var(--ff-secondary, #006a61);
+    --outline: var(--ff-outline, #76777d);
+    --on-surface-variant: var(--ff-on-surface-variant, #45464d);
+    --font-label: "JetBrains Mono", "Segoe UI", Roboto, monospace;
+    --ff-font-body: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    --ff-font-persian: "Vazirmatn", "Hanken Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
   }
   html, body { height: 100%; }
   body {
-    background: #EBEBEA;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    font-family: var(--ff-font-body, "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif);
     color: var(--text);
     display: flex; align-items: center; justify-content: center;
     -webkit-font-smoothing: antialiased;
   }
-  html[lang="fa"] body, html[lang="fa"] .device, html[lang="fa"] button { font-family: "Vazirmatn", "Inter", sans-serif; }
+  html[lang="en"] body, html[lang="en"] .device, html[lang="en"] button { font-family: var(--ff-font-body, "Hanken Grotesk", sans-serif); }
+  html[lang="fa"] body, html[lang="fa"] .device, html[lang="fa"] button { font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
 
   .device {
     width: 390px; height: 844px; background: var(--bg);
@@ -63,7 +73,8 @@
   .lang-opt:not(.selected) { opacity: 0.4; }
   .lang-opt .lang-label { white-space: nowrap; }
   .lang-opt .lang-label.lang-fa { font-family: "Vazirmatn", "Inter", sans-serif; }
-  .lang-divider { width: 1px; height: 18px; background: var(--border); }
+   .lang-divider { width: 1px; height: 18px; background: var(--border); }
+   .lang-opt.disabled { opacity: 0.4 !important; cursor: default; pointer-events: none; }
 
   /* ---------- generic headers ---------- */
   .hd-bare { padding: 64px 24px 16px; display: flex; justify-content: center; }
@@ -122,11 +133,12 @@
 
   /* ---------- question screen ---------- */
   .ctx-row { display: flex; align-items: center; justify-content: space-between; padding: 24px 32px 0; margin-bottom: 12px; }
-  .ctx-count { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .ctx-count { font-size: 12px; font-weight: 500; font-family: var(--ff-font-label); letter-spacing: 0.05em; color: var(--muted); }
   .help-pill {
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--line); border: none; border-radius: 999px; padding: 6px 16px;
-    font-family: inherit; font-size: 10px; font-weight: 700; color: var(--text); cursor: pointer;
+    font-family: var(--ff-font-label); font-size: 11px; font-weight: 700; color: var(--text); cursor: pointer;
+    letter-spacing: 0.05em;
   }
   .help-pill svg { width: 12px; height: 12px; fill: var(--muted); }
   .help-pill.expanded { background: var(--heading); color: var(--white); }
@@ -139,15 +151,16 @@
   .answers { padding: 0 32px 8px; display: flex; flex-direction: column; gap: 12px; }
   .answer-row {
     width: 100%; height: 70px; background: var(--white);
-    border: 1px solid var(--line); border-radius: 20px; padding: 0 24px;
-    font-family: inherit; font-size: 18px; font-weight: 500; color: var(--text); text-align: start;
+    border: 1px solid var(--line); border-radius: 16px; padding: 0 24px;
+    font-family: var(--ff-font-body, "Hanken Grotesk", sans-serif); font-size: 16px; font-weight: 500; color: var(--text); text-align: start;
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.04); cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04); cursor: pointer;
     transition: border-color .15s ease;
   }
-  html[lang="en"] .answer-row { font-size: 16px; }
-  .answer-row:hover { border-color: var(--border); }
-  .answer-row.selected { border: 2px solid var(--heading); font-weight: 700; padding: 0 22px; }
+  html[lang="en"] .answer-row { font-size: 16px; font-family: var(--ff-font-body, "Hanken Grotesk", sans-serif); }
+  html[lang="fa"] .answer-row { font-size: 16px; font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
+  .answer-row:hover { border-color: var(--accent); }
+  .answer-row.selected { border: 2px solid var(--accent); font-weight: 700; padding: 0 22px; }
   .answer-check { display: none; flex: none; width: 24px; height: 24px; }
   .answer-row.selected .answer-check { display: block; }
   .answer-check svg { width: 24px; height: 24px; }
@@ -158,24 +171,49 @@
   .result-head { font-size: 30px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; color: var(--heading); margin-bottom: 6px; }
   .result-body { font-size: 18px; line-height: 1.625; color: var(--body); margin-bottom: 8px; }
   .result-note { font-size: 14px; line-height: 1.625; color: var(--body); }
+  .continue-promo { font-size: 14px; line-height: 1.5; color: var(--body); text-align: center; margin-top: 8px; font-style: italic; }
 
   /* ---------- footer ---------- */
   footer { padding: 32px 32px 40px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
   .primary {
-    width: 100%; padding: 20px 0; background: var(--heading); color: var(--white);
-    border: none; border-radius: 16px; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em;
-    box-shadow: 0 20px 25px -5px rgba(229,229,229,1), 0 8px 10px -6px rgba(229,229,229,1);
-    cursor: pointer; transition: transform .12s ease;
+    width: 100%; padding: 16px 0; background: var(--primary, #000000); color: var(--on-primary, #ffffff);
+    border: none; border-radius: 8px; font-size: 16px; font-weight: 700; line-height: 24px;
+    cursor: pointer; transition: opacity .15s ease;
   }
-  .primary:active { transform: scale(0.98); }
-  .primary:disabled { background: var(--border); color: var(--muted); box-shadow: none; cursor: not-allowed; }
-  .secondary { background: none; border: none; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--body); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; cursor: pointer; }
+  html[lang="en"] .primary { font-family: var(--ff-font-body, "Hanken Grotesk", sans-serif); }
+  html[lang="fa"] .primary { font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
+  .primary:active { opacity: 0.85; }
+  .primary:disabled { background: var(--outline, #c6c6cd); color: var(--on-surface-variant, #45464d); cursor: not-allowed; }
+  .primary:hover:not(:disabled) { opacity: 0.85; }
+  .secondary {
+    background: transparent; color: var(--secondary, #006a61);
+    border: 1px solid var(--secondary); border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: opacity .15s ease;
+  }
+  html[lang="en"] .secondary { font-family: var(--ff-font-body, "Hanken Grotesk", sans-serif); }
+  html[lang="fa"] .secondary { font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
+  .secondary:hover { opacity: 0.8; }
   .disclaimer { font-size: 12px; font-weight: 500; color: var(--muted); }
-  .source-note { padding: 0 32px 24px; font-size: 10px; line-height: 1.6; color: var(--muted); text-align: center; }
+   .source-note { padding: 0 32px 24px; font-size: 10px; line-height: 1.6; font-family: var(--ff-font-label); letter-spacing: 0.05em; color: var(--muted); text-align: center; }
+   .link-btn { background: none; border: none; color: var(--primary); font-size: 13px; text-decoration: underline; cursor: pointer; font-family: inherit; }
+   html[lang="fa"] .link-btn { font-family: var(--ff-font-persian, "Vazirmatn", "Hanken Grotesk", sans-serif); }
+   .link-btn:hover { opacity: 0.8; }
+   .import-hint { margin-top: 12px; }
+
+   /* ---------- resume / destructive-confirmation banner ---------- */
+   .resume-banner { margin: 12px 24px; padding: 16px 18px; border-radius: 12px; background: var(--white); border: 1px solid var(--border); }
+   .resume-banner .resume-title { font-size: 14px; font-weight: 700; color: var(--heading); margin-bottom: 6px; }
+   .resume-banner .resume-body { font-size: 13px; color: var(--body); margin-bottom: 12px; line-height: 1.5; }
+   .resume-banner .resume-actions { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+   html[dir="rtl"] .resume-banner .resume-actions { flex-direction: row-reverse; justify-content: flex-end; }
+   .primary.danger { background: #b91c1c; color: #fff; }
+   .primary.danger:hover { opacity: .85; }
 </style>
 </head>
 <body>
 <div class="device" id="app"></div>
+<div class="app-version" id="app-version"></div>
 
 <script>
 /* ================= copy: single source of truth ================= */
@@ -183,6 +221,7 @@ var LANG = {
   en: {
     dir: 'ltr',
     brand: 'ADHD Self-Screening',
+    backLabel: 'Back',
     lead: 'A quick check-in on attention and everyday life.',
     welcome: [
       'This is a short self-screening check-in for adults aged 18 and over.',
@@ -225,15 +264,35 @@ var LANG = {
       body: 'Your answers did not fall within the screening range. This does not rule out ADHD and is not a diagnosis.',
       note: 'If attention, organisation, restlessness, or related difficulties significantly affect your life, speaking with a qualified professional may still be worthwhile.'
     },
-    finishLabel: 'Finish',
-    startAgainLabel: 'Start again',
-    disclaimer: 'Screening, not a diagnosis',
+      finishLabel: 'Finish',
+      startAgainLabel: 'Start again',
+      interviewLabel: 'Continue to full interview',
+      viewResultsLabel: 'View your assessment',
+      saveLabel: 'Save & continue later',
+      importLabel: 'Import saved assessment',
+      importConfirmOverwrite: 'An assessment is already in progress. Importing this file will replace it. Continue?',
+      exportSuccessBody: 'Your assessment has been saved. Save this file to continue later.',
+      importSuccessBody: 'Your saved assessment has been restored. Continuing now.',
+      importErrorBody: 'Could not restore the assessment. The file may not be valid.',
+      importConfirmOverwrite: 'A saved assessment already exists. Replace it with the imported file?',
+      resumeConfirm: 'You have an unfinished assessment. Continue where you left off?',
+      resumeConfirmBody: 'Your current progress will be kept.',
+      startOverConfirm: 'Start over?',
+      startOverBody: 'This will delete your current progress and answers. This cannot be undone.',
+      fileTooLargeError: 'File is too large or unreadable.',
+      overwriteBtn: 'Replace',
+      cancelBtn: 'Cancel',
+      continueBtn: 'Continue',
+      startOverBtn: 'Start over',
+      continuePrompt: 'Would you like to continue with a fuller symptom interview for more detail?',
+      disclaimer: 'Screening, not a diagnosis',
     sourceNote: 'ASRS-v1.1 Screener © World Health Organization. Citation: Kessler RC, Adler L, Ames M, et al. Psychological Medicine. 2005;35:245–256.'
   },
 
   fa: {
     dir: 'rtl',
     brand: 'خودارزیابی ADHD',
+    backLabel: 'بازگشت',
     lead: 'بررسی کوتاهی برای توجه و زندگی روزمره',
     welcome: [
       'این یک غربالگری کوتاه برای بزرگسالان ۱۸ سال به بالا است.',
@@ -276,8 +335,27 @@ var LANG = {
       body: 'پاسخ‌های شما در محدوده غربالگری قرار نگرفتند. این نتیجه ADHD را رد نمی‌کند و تشخیص پزشکی نیست.',
       note: 'اگر مشکلات تمرکز، نظم، بی‌قراری یا سایر مسائل مرتبط تأثیر قابل توجهی بر زندگی شما دارد، صحبت با متخصص همچنان ممکن است مفید باشد.'
     },
-    finishLabel: 'پایان',
-    startAgainLabel: 'شروع دوباره',
+      finishLabel: 'پایان',
+      startAgainLabel: 'شروع دوباره',
+      interviewLabel: 'ادامه به مصاحبه کامل',
+      viewResultsLabel: 'مشاهده ارزیابی شما',
+      saveLabel: 'ذخیره و ادامه در آینده',
+      importLabel: 'وارگذاری ارزیابی ذخیره‌شده',
+      importConfirmOverwrite: 'یک ارزیابی در حال انجام است. وارد کردن این فایل جایگزین آن می‌شود. ادامه می‌دهید؟',
+      exportSuccessBody: 'ارزیابی شما ذخیره شد. این فایل را برای ادامه در آینده نگهداری کنید.',
+      importSuccessBody: 'ارزیابی ذخیره‌شده شما بازگردانده شد. در حال ادامه کار.',
+      importErrorBody: 'بازگردانی ارزیابی امکان‌پذیر نشد. فایل ممکن است معتبر نباشد.',
+      importConfirmOverwrite: 'یک ارزیابی ذخیره‌شده قبلاً وجود دارد. آن را با فایل وارگذاری جایگزین کنید؟',
+      resumeConfirm: 'یک ارزیابی ناتمام دارید. ادامه می‌دهید؟',
+      resumeConfirmBody: 'پیشرفت کنونی شما حفظ خواهد شد.',
+      startOverConfirm: 'شروع دوباره؟',
+      startOverBody: 'این کار پیشرفت و پاسخ‌های فعلی شما را حذف می‌کند. این کار قابل بازگشت نیست.',
+      overwriteBtn: 'جایگزین کن',
+      cancelBtn: 'لغو',
+      importConfirmOverwrite: 'یک ارزیابی در حال انجام است. وارد کردن این فایل جایگزین آن می‌شود. ادامه می‌دهید؟',
+      continueBtn: 'ادامه',
+     startOverBtn: 'شروع دوباره',
+    continuePrompt: 'آیا مایلید به مصاحبهٔ جامع‌تری ادامه دهید؟',
     disclaimer: 'غربالگری است، نه تشخیص',
     sourceNote: 'پرسشنامه غربالگری ASRS-v1.1 © سازمان جهانی بهداشت. منبع: Kessler RC, Adler L, Ames M, et al. Psychological Medicine. 2005;35:245–256.'
   }
@@ -287,13 +365,20 @@ var LANG = {
 <script>
 /* ================= state ================= */
 var state = {
-  lang: 'en',
-  screen: 'welcome', // welcome | howto | question | results
+  lang: localStorage.getItem('adhd_lang') || 'en',
+  screen: 'welcome',
   qIndex: 0,
   answers: [null, null, null, null, null, null],
-  showHelp: false
+  showHelp: false,
+  session: null,        // canonical Stage 2 session id (set by Stage 1 handoff / resume)
+  resumeMode: 'none',   // 'none' | 'unfinished' | 'completed' : drives the resume banner
+  resetConfirm: false,  // destructive-confirm step within Stage 1 welcome
+  screening: null       // 'positive' | 'negative' for the current screener run
 };
 var app = document.getElementById('app');
+var STORAGE_SESSION = 'adhd_stage2_session';
+var FRESH_FLAG = 'adhd_stage2_just_created';        // sessionStorage; skip Stage 2 resume banner
+var RESUME_CONFIRMED = 'adhd_stage2_resume_confirmed'; // sessionStorage; Stage 1 Continue set this
 
 function t() { return LANG[state.lang]; }
 function faDigits(s) { return String(s).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); }
@@ -335,16 +420,145 @@ function icon(id) { return S[id] || ''; }
 </script>
 
 <script>
+/* ================= Stage 1 → Stage 2 handoff + resume gate ================= */
+// Single canonical session reference lives in localStorage['adhd_stage2_session'].
+// Language is locked ONCE at Stage 1 onboarding and is NEVER re-sourced from the client
+// afterwards — it is sent to the server at /api/session creation and thereafter owned
+// by the server (Stage 2 reads it back from /api/state). Changing language requires a
+// fresh Stage 1 run (Start over), which deletes the existing session.
+function api(path, opts) {
+  var o = Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {});
+  if (o.body !== undefined && typeof o.body === 'object') o.body = JSON.stringify(o.body);
+  return fetch(path, o).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+// Re-enter: check for an existing Stage 2 session and classify it.
+async function checkResume() {
+  var sessId = localStorage.getItem(STORAGE_SESSION);
+  if (!sessId) { state.resumeMode = 'none'; state.session = null; return; }
+  var st;
+  try { st = await api('/api/state/' + sessId); } catch (e) { st = { error: String(e) }; }
+  if (!st || st.error || !st.id) {
+    // Stale reference → wipe and allow a fresh Stage 1.
+    localStorage.removeItem(STORAGE_SESSION);
+    sessionStorage.removeItem(FRESH_FLAG);
+    sessionStorage.removeItem(RESUME_CONFIRMED);
+    state.resumeMode = 'none';
+    state.session = null;
+    return;
+  }
+  state.session = st.id;
+  state.lang = (st.lang === 'fa' || st.lang === 'en') ? st.lang : state.lang;
+  localStorage.setItem('adhd_lang', state.lang);
+  applyLang();
+  state.resumeMode = st.completed ? 'completed' : 'unfinished';
+}
+
+// Hand off to Stage 2: create the locked-language session, remember the reference +
+// a fresh-start flag, then navigate (the ?resume=1 flag tells Stage 2 to skip its banner).
+async function createStage2Session() {
+  try {
+    var res = await api('/api/session', { method: 'POST', body: { lang: state.lang, screening: state.screening || undefined } });
+    if (res.error) throw new Error(res.error);
+    localStorage.setItem(STORAGE_SESSION, res.id);
+    sessionStorage.setItem(FRESH_FLAG, res.id);
+    sessionStorage.setItem(RESUME_CONFIRMED, '1');
+    window.location.href = '/stage2?resume=1';
+  } catch (e) {
+    alert(t().networkError || 'Network error');
+  }
+}
+
+// Destructive reset: wipes the server session + snapshot + all client state, then
+// returns to a fresh Stage 1 (language re-selectable).
+async function resetStage2() {
+  var sessId = state.session;
+  if (sessId) {
+    try { await api('/api/session/reset', { method: 'POST', body: { id: sessId } }); } catch (e) { /* best-effort */ }
+  }
+  localStorage.removeItem(STORAGE_SESSION);
+  localStorage.removeItem('adhd_stage2_transcript');
+  sessionStorage.removeItem(FRESH_FLAG);
+  sessionStorage.removeItem(RESUME_CONFIRMED);
+  state.session = null;
+  state.resumeMode = 'none';
+  state.resetConfirm = false;
+}
+
+  // Import a saved assessment JSON file. The server validates format/version/lang
+  // and restores the session. First attempt WITHOUT force — if the server returns
+  // 409 (an active session with the same id already exists), prompt for confirmation.
+  // Cancel leaves the existing session untouched.
+  async function importSavedAssessment() {
+    var g = t();
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 2000000) { alert(g.fileTooLargeError); return; }
+      var txt = await file.text();
+      var blob;
+      try { blob = JSON.parse(txt); } catch (e2) {
+        alert(g.importErrorBody);
+        return;
+      }
+      try {
+        // First attempt: no force. 409 means session already exists.
+        var res = await fetch('/api/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(blob),
+        });
+        if (res.status === 409) {
+          if (!confirm(g.importConfirmOverwrite)) {
+            alert(g.cancelBtn);
+            return;
+          }
+          res = await fetch('/api/import?force=1', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(blob),
+          });
+        }
+        if (!res.ok) { alert(g.importErrorBody); return; }
+        var data = await res.json();
+        localStorage.setItem(STORAGE_SESSION, data.id);
+        sessionStorage.setItem(RESUME_CONFIRMED, '1');
+        window.location.href = '/stage2?resume=1';
+      } catch (e3) {
+        alert(g.importErrorBody);
+      }
+    };
+    input.click();
+  }
+
+function applyLang() {
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = (state.lang === 'fa' ? 'rtl' : 'ltr');
+  document.title = (state.lang === 'fa' ? 'خودارزیابی ADHD' : 'ADHD Self-Screening');
+}
+function goStage2() { window.location.href = '/stage2?resume=1'; }
+</script>
+
+<script>
+/* ================= screens ================= */
 /* ================= screens ================= */
 function langPill() {
+  var locked = !!state.session;
   var opts = state.lang === 'fa'
     ? [['fa', 'فارسی'], ['en', 'English']]
     : [['en', 'English'], ['fa', 'فارسی']];
   var parts = [];
   for (var i = 0; i < opts.length; i++) {
     var code = opts[i][0], label = opts[i][1];
+    var sel = state.lang === code;
     parts.push(
-      '<button class="lang-opt' + (state.lang === code ? ' selected' : '') + '" data-lang="' + code + '" tabindex="0" role="radio" aria-checked="' + (state.lang === code) + '">' +
+      '<button class="lang-opt' + (sel ? ' selected' : '') + (locked ? ' disabled' : '') + '" data-lang="' + code + '" tabindex="0" role="radio" aria-checked="' + (sel) + '" aria-disabled="' + (locked ? 'true' : 'false') + '">' +
         '<span class="lang-radio"></span>' +
         '<span class="lang-label' + (code === 'fa' ? ' lang-fa' : '') + '">' + esc(label) + '</span>' +
       '</button>'
@@ -354,19 +568,46 @@ function langPill() {
   return '<div class="lang-pill" role="radiogroup">' + parts.join('') + '</div>';
 }
 
+function resumeBanner() {
+  if (state.resumeMode === 'none') return '';
+  var g = t();
+  var title = state.resumeMode === 'completed' ? g.viewResultsLabel : g.resumeConfirm;
+  var body = state.resumeMode === 'completed' ? g.resumeConfirmBody : g.resumeConfirmBody;
+  if (state.resetConfirm) {
+    return '<div class="resume-banner">' +
+      '<div class="resume-title">' + esc(g.startOverConfirm) + '</div>' +
+      '<div class="resume-body">' + esc(g.startOverBody) + '</div>' +
+      '<div class="resume-actions"><button class="secondary" data-action="cancelReset">' + esc(g.startAgainLabel) + '</button><button class="primary danger" data-action="confirmReset">' + esc(g.startOverBtn) + '</button></div></div>';
+  }
+  return '<div class="resume-banner">' +
+    '<div class="resume-title">' + esc(title) + '</div>' +
+    '<div class="resume-body">' + esc(body) + '</div>' +
+    '<div class="resume-actions">' +
+      (state.resumeMode === 'completed'
+        ? '<button class="secondary" data-action="resumeStartOver">' + esc(g.startOverBtn) + '</button><button class="primary" data-action="resumeContinue">' + esc(g.viewResultsLabel) + '</button>'
+        : '<button class="secondary" data-action="resumeStartOver">' + esc(g.startOverBtn) + '</button><button class="primary" data-action="resumeContinue">' + esc(g.continueBtn) + '</button>') +
+    '</div></div>';
+}
+
 function sWelcome() {
   var g = t();
+  var resumeHtml = resumeBanner();
+  var pill = langPill();
+  // When a language is locked, show a lock on the pill.
+  if (state.session) pill = '<div class="lang-pill-locked" style="display:inline-flex;align-items:center;gap:6px;">' + langPill() + '<span style="color:var(--muted);font-size:16px;" title="Language locked at onboarding">' + S.lock + '</span></div>';
   return '' +
-    '<header class="hd-welcome"><h1>' + esc(g.brand) + '</h1>' + langPill() + '</header>' +
+    '<header class="hd-welcome"><h1>' + esc(g.brand) + '</h1>' + pill + '</header>' +
+    (resumeHtml ? '<div class="hd-welcome-resume" style="padding:0 24px">' + resumeHtml + '</div>' : '') +
     '<main><div class="welcome">' +
       '<p class="lead">' + esc(g.lead) + '</p>' +
       g.welcome.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
       '<span class="time-row">' + S.clock + '<span>' + esc(g.howTime) + '</span></span>' +
       '<p class="screening">' + esc(g.disclaimer) + '</p>' +
       '<div class="privacy"><span class="lock">' + S.lock + '</span><span class="privacy-label">' + esc(g.privacyLabel) + '</span></div>' +
-      '<p class="crisis">' + esc(g.crisis) + '</p>' +
-    '</div></main>' +
-    '<footer><button class="primary" data-action="toHow">' + esc(g.startLabel) + '</button></footer>';
+       '<p class="crisis">' + esc(g.crisis) + '</p>' +
+     '</div></main>' +
+       (state.session ? '' : '<footer><button class="primary" data-action="toHow">' + esc(g.startLabel) + '</button>' +
+        '<p class="import-hint"><button type="button" class="link-btn" data-action="importSaved">' + esc(g.importLabel) + '</button></p></footer>');
 }
 
 function sHow() {
@@ -380,7 +621,7 @@ function sHow() {
   }).join('');
   return '' +
     '<header class="hd-top"><div class="hd-row">' +
-      '<button class="btn-back" data-action="back">' + S.back + '</button>' +
+      '<button class="btn-back" data-action="back" aria-label="' + esc(g.backLabel) + '">' + S.back + '</button>' +
       '<span class="hd-title">' + esc(g.brand) + '</span>' +
       '<span class="hd-spacer"></span>' +
     '</div></header>' +
@@ -418,7 +659,7 @@ function sQuestion() {
 
   return '' +
     '<header class="hd-top"><div class="hd-row">' +
-      '<button class="btn-back" data-action="back">' + S.back + '</button>' +
+      '<button class="btn-back" data-action="back" aria-label="' + esc(g.backLabel) + '">' + S.back + '</button>' +
       '<span class="hd-title">' + esc(g.brand) + '</span>' +
       '<span class="hd-spacer"></span>' +
     '</div><div class="dots">' + dots + '</div></header>' +
@@ -444,19 +685,23 @@ function sResult() {
   var body = outcome === 'positive' ? g.positive.body : g.negative.body;
   var note = outcome === 'positive' ? g.positive.note : g.negative.note;
   return '' +
-    '<header class="hd-bare"><h1>' + esc(g.brand) + '</h1></header>' +
-    '<main><div class="result-wrap">' +
-      '<p class="result-label">' + esc(g.resultLabel) + '</p>' +
-      '<h2 class="result-head">' + esc(head) + '</h2>' +
-      '<p class="result-body">' + esc(body) + '</p>' +
-      '<p class="result-note">' + esc(note) + '</p>' +
-    '</div></main>' +
-    '<footer>' +
-      '<button class="primary" data-action="finish">' + esc(g.finishLabel) + '</button>' +
-      '<button class="secondary" data-action="restart">' + esc(g.startAgainLabel) + '</button>' +
-      '<p class="disclaimer">' + esc(g.disclaimer) + '</p>' +
-    '</footer>' +
-    '<p class="source-note">' + esc(g.sourceNote) + '</p>';
+     '<header class="hd-bare"><h1>' + esc(g.brand) + '</h1></header>' +
+     '<main><div class="result-wrap">' +
+       '<p class="result-label">' + esc(g.resultLabel) + '</p>' +
+       '<h2 class="result-head">' + esc(head) + '</h2>' +
+       '<p class="result-body">' + esc(body) + '</p>' +
+       '<p class="result-note">' + esc(note) + '</p>' +
+       (outcome === 'positive' ? '<p class="continue-promo">' + esc(g.continuePrompt) + '</p>' : '') +
+     '</div></main>' +
+     '<footer>' +
+       (outcome === 'positive'
+         ? '<button class="primary" data-action="toStage2">' + esc(g.interviewLabel) + '</button>' +
+           '<button class="secondary" data-action="restart">' + esc(g.startAgainLabel) + '</button>'
+         : '<button class="primary" data-action="finish">' + esc(g.finishLabel) + '</button>' +
+           '<button class="secondary" data-action="restart">' + esc(g.startAgainLabel) + '</button>') +
+       '<p class="disclaimer">' + esc(g.disclaimer) + '</p>' +
+     '</footer>' +
+     '<p class="source-note">' + esc(g.sourceNote) + '</p>';
 }
 </script>
 
@@ -466,9 +711,10 @@ function render() {
   var g = t();
   document.documentElement.lang = state.lang;
   document.documentElement.dir = g.dir;
+  var brand = t().brand;
   document.title = state.screen === 'results'
-    ? 'ADHD Self-Screening — Screening Result'
-    : 'ADHD Self-Screening';
+    ? brand + ' — ' + (state.lang === 'fa' ? 'نتیجه غربالگری' : 'Screening Result')
+    : brand;
 
   var html;
   switch (state.screen) {
@@ -490,17 +736,22 @@ function render() {
   }
 }
 
-app.addEventListener('click', function (e) {
+app.addEventListener('click', async function (e) {
   var langEl = e.target.closest('[data-lang]');
   if (langEl) {
-    state.lang = langEl.getAttribute('data-lang');
-    render();
+    // Language is only changeable on Stage 1 while NO assessment session exists.
+    if (!state.session) {
+      state.lang = langEl.getAttribute('data-lang');
+      localStorage.setItem('adhd_lang', state.lang);
+      render();
+    }
     return;
   }
 
   var actEl = e.target.closest('[data-action]');
   if (actEl) {
-    switch (actEl.getAttribute('data-action')) {
+    var act = actEl.getAttribute('data-action');
+    switch (act) {
       case 'toHow':
         state.screen = 'howto';
         break;
@@ -530,11 +781,33 @@ app.addEventListener('click', function (e) {
       case 'finish':
         state.screen = 'welcome';
         break;
+      case 'toStage2':
+        state.screening = asrsOutcome(state.answers);
+        await createStage2Session();
+        return;
       case 'restart':
         state.answers = [null, null, null, null, null, null];
         state.qIndex = 0; state.showHelp = false;
         state.screen = 'welcome';
         break;
+      case 'resumeStartOver':
+        state.resetConfirm = true;
+        render();
+        return;
+      case 'cancelReset':
+        state.resetConfirm = false;
+        render();
+        return;
+      case 'confirmReset':
+        await resetStage2();
+        render();
+        return;
+      case 'resumeContinue':
+        goStage2();
+        return;
+      case 'importSaved':
+        importSavedAssessment();
+        return;
     }
     render();
     return;
@@ -544,6 +817,8 @@ app.addEventListener('click', function (e) {
   if (ansEl) {
     state.answers[state.qIndex] = parseInt(ansEl.getAttribute('data-answer'), 10);
     render();
+    var sel = document.querySelector('.answer-row.selected');
+    if (sel) sel.focus();
   }
 });
 
@@ -554,7 +829,16 @@ app.addEventListener('keydown', function (e) {
   }
 });
 
-render();
+(async function () { await checkResume(); applyLang(); render(); })();
+</script>
+<script>
+/* Show the running app version so a deployed build is identifiable. */
+(function () {
+  fetch('/api/version', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { var el = document.getElementById('app-version'); if (el && d && d.version) el.textContent = 'v' + d.version; })
+    .catch(function () {});
+})();
 </script>
 </body>
 </html>

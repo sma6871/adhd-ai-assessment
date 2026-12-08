@@ -1,0 +1,12 @@
+{
+  "name": "adhd-ai-assessment",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "for f in test/*.self-test.js; do echo \"--- $f\"; NODE_ENV=test node \"$f\" || exit 1; done"
+  }
+}
